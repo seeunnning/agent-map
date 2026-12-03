@@ -27,7 +27,7 @@ body.sh button.tb{min-height:30px;padding:0 12px}body.sh button.lnk{border:0;bac
 .seg{display:flex;background:#eee;border-radius:18px;padding:2px;margin:0 0 16px}body.sh .seg button{flex:1;border:0;background:none;border-radius:16px;min-height:30px;color:#777;font-weight:600}body.sh .seg button.on{background:#111;color:#fff}
 .seg.tabs{display:inline-flex;max-width:100%;overflow-x:auto;margin:14px 0 10px}body.sh .seg.tabs button{flex:none;padding:0 16px}
 body.sh label{display:grid;gap:4px;font-size:11px;color:#777;margin-bottom:10px}
-body.sh input[type=email],body.sh input[type=password],body.sh textarea,body.sh select{width:100%;border:1px solid #ddd;background:#fff;color:#111;font:inherit;font-size:13px;min-height:38px;padding:8px 10px;outline:none}
+body.sh input[type=email],body.sh input[type=text],body.sh input[type=password],body.sh textarea,body.sh select{width:100%;border:1px solid #ddd;background:#fff;color:#111;font:inherit;font-size:13px;min-height:38px;padding:8px 10px;outline:none}
 body.sh input:focus,body.sh textarea:focus,body.sh select:focus{border-color:#111}body.sh textarea{font:12px/1.5 ui-monospace,Consolas,monospace;display:block;margin-bottom:8px}
 .hint{font-size:12px;color:#8a8a8a}.sh-note{color:#b3261e;margin:10px 0 0!important;white-space:pre-wrap;word-break:break-all}.sh-busy{color:#8a8a8a;margin:10px 0 0!important}
 .links{margin:14px 0 0!important;text-align:center}.under{text-align:center;margin:14px 0 0;font-size:12px}.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
@@ -45,6 +45,8 @@ body.sh input:focus,body.sh textarea:focus,body.sh select:focus{border-color:#11
 #shTraceOut p{margin:10px 0 0}
 @media(max-width:600px){.ad-stat{grid-template-columns:1fr}.ad-row{flex-direction:column;align-items:flex-start}.ad-add{flex-wrap:wrap}#shRight .who{display:none}}
 .ad-keys label span{display:flex;gap:8px;align-items:center;font-size:12px;color:#111;font-weight:600}.ad-keys label span i{font-style:normal;font-weight:400;color:#8a8a8a}.ad-keys em{font-style:normal;font-weight:400;font-size:11px;color:#8a8a8a;margin-left:auto}.ad-keys em.on{color:#1b6e3c}
+.ad-grp{display:flex;align-items:center;gap:8px;padding:14px 0 8px;border-bottom:1px solid #1a1a1a}.ad-list{border-top:0!important;margin-top:4px!important}.ad-grp b{font-size:13px}.ad-grp span{font-size:11px;color:#8a8a8a}.ad-grp .more{margin-left:auto}.ad-grp .more summary{border:0;color:#8a8a8a;font-weight:400;min-height:24px;padding:0}.ad-grp.edit input{flex:1;min-width:0}.ad-empty{padding:10px 0;margin:0!important;border-bottom:1px solid #eee}
+.more label.mv{display:grid;gap:4px;padding:10px 12px;margin:0;border-bottom:1px solid #eee;font-size:11px;color:#8a8a8a}.more label.mv select{min-height:32px;padding:4px 6px;font-size:12px}.more>div{min-width:180px}
 </style>
 </head>
 <body class="sh">
@@ -52,6 +54,6 @@ body.sh input:focus,body.sh textarea:focus,body.sh select:focus{border-color:#11
 <main id="shMain"><div id="shBox"></div><noscript>JavaScript를 켜야 쓸 수 있어요.</noscript></main>
 <script src="../lib/maplibre-gl.js"></script>
 <script src="../lib/proj4.js"></script>
-<script src="shell.js?v=11"></script>
+<script src="shell.js?v=12"></script>
 </body>
 </html>
