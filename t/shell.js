@@ -106,7 +106,7 @@ function adminHtml(tail) { const T = [['mem', '구성원'], ['ver', '앱 버전'
   if (tab === 'mem') { h += `<div class="ad-add"><input type="email" id="adNew" placeholder="새 구성원의 이메일"><select id="adRole"><option value="member">구성원</option><option value="admin">관리자</option></select><button class="pri" id="adAdd">추가</button></div>
       <p class="hint">등록한 이메일만 가입할 수 있어요. 추가한 뒤 <b>초대 복사</b>로 안내문을 보내 주세요.</p>
       <div class="ad-list">${A.rows.map((r) => { const self = r.id === myId(), on = r.status === 'active', last = r.role === 'admin' && on && adm <= 1, has = m && A.codes[r.id] === m.v, id = esc(r.id);
-        return `<div class="ad-row${on ? '' : ' off'}"><div><b>${id}</b><span>${r.role === 'admin' ? '관리자' : '구성원'}${on ? '' : ' · 차단됨'}${self ? ' · 나' : ''}${on && m && !has ? ' · <em>앱 미전달</em>' : ''}</span></div><div class="ad-btns">${on && m && !has ? `<button data-give="${id}">앱 보내기</button>` : ''}${self ? '' : `<button data-inv="${id}">초대 복사</button>`}${self || last ? '' : `<details class="more"><summary>관리</summary><div><button data-role="${id}" data-v="${r.role === 'admin' ? 'member' : 'admin'}">${r.role === 'admin' ? '구성원으로 바꾸기' : '관리자로 바꾸기'}</button><button data-st="${id}" data-v="${on ? 'blocked' : 'active'}">${on ? '차단' : '차단 해제'}</button><button data-del="${id}">삭제</button></div></details>`}</div></div>`; }).join('')}</div>
+        return `<div class="ad-row${on ? '' : ' off'}"><div><b>${id}</b><span>${r.role === 'admin' ? '관리자' : '구성원'}${on ? '' : ' · 차단됨'}${self ? ' · 나' : ''}${on && m && !has ? ' · <em>앱 미전달</em>' : ''}</span></div><div class="ad-btns">${on && m && !has ? `<button data-give="${id}">앱 보내기</button>` : ''}${self ? '' : `<button data-inv="${id}">초대 복사</button>`}${self || last ? '' : `<details class="more"><summary>관리</summary><div><button data-role="${id}" data-v="${r.role === 'admin' ? 'member' : 'admin'}">${r.role === 'admin' ? '구성원으로 바꾸기' : '관리자로 지정'}</button><button data-st="${id}" data-v="${on ? 'blocked' : 'active'}">${on ? '차단' : '차단 해제'}</button><button data-del="${id}">삭제</button></div></details>`}</div></div>`; }).join('')}</div>
       ${adm < 2 ? '<p class="hint">관리자가 한 명뿐이에요. 자리를 비울 때를 대비해 한 명 더 지정해 두기를 권해요.</p>' : ''}`; }
   else if (tab === 'ver') { const c = pend && m ? cmpV(pend.v, m.v) : 1;
     h += `<div class="hd"><b>UPDATE</b><span>새 버전 올리기</span></div>
@@ -130,7 +130,7 @@ function adminHtml(tail) { const T = [['mem', '구성원'], ['ver', '앱 버전'
       <details><summary>인증 메일이 안 온대요 · 비밀번호를 잊었대요</summary><p>스팸함을 먼저 확인하고, 로그인 화면의 <b>메일 다시 받기</b>·<b>비밀번호를 잊었어요</b>를 누르게 해 주세요. 관리자가 대신 할 일은 없어요.</p></details>
       <details><summary>앱이 안 열린대요</summary><p><b>구성원</b> 탭에서 그 사람 줄에 <b>앱 미전달</b>이 보이면 <b>앱 보내기</b>, 아니면 <b>앱 버전</b> 탭의 <b>모두에게 다시 보내기</b>.</p></details>
       <details><summary>지도나 필지 정보가 안 나온대요</summary><p>여러 사람이 동시에 그렇다면 인증키 문제일 가능성이 커요. <b>인증키</b> 탭에서 키를 다시 저장해 주세요.</p></details>
-      <details><summary>관리자를 바꾸거나 늘리고 싶어요</summary><p><b>구성원</b> 탭 → 관리 → <b>관리자로 바꾸기</b>. 마지막 관리자는 내리거나 지울 수 없어요.</p></details>
+      <details><summary>관리자를 바꾸거나 늘리고 싶어요</summary><p><b>구성원</b> 탭 → 관리 → <b>관리자로 지정</b>. 마지막 관리자는 내리거나 지울 수 없어요.</p></details>
       <details><summary>기능을 고치거나 추가하고 싶어요</summary><p>앱 자체를 바꾸는 일은 개발 담당이 새 버전 파일을 만들어야 해요. 받은 파일은 <b>앱 버전</b> 탭에서 올려요. (만드는 법: 비공개 저장소 docs/DEPLOY.md)</p></details></div>`;
   return h + '</section>'; }
 function wireAdmin() { document.onclick = (e) => document.querySelectorAll('.more[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; });
