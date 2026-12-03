@@ -126,7 +126,7 @@ function wireAdmin() { document.onclick = (e) => document.querySelectorAll('.mor
   const copy = async (text, done) => { try { await navigator.clipboard.writeText(text); okNote = done; note = ''; } catch (e) { okNote = ''; note = '복사하지 못했어요. 아래 내용을 직접 복사해 주세요:\n' + text; } render(true); };
   all('[data-tab]', (b) => { tab = b.dataset.tab; note = ''; okNote = ''; render(true); });
   on('adAdd', () => act('추가하는 중', async () => { const em = val('adNew').toLowerCase(), role = val('adRole') === 'admin' ? 'admin' : 'member'; if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) throw new Error('이메일 형식이 맞지 않아요.'); if (A.rows.some((r) => r.id === em)) throw new Error('이미 등록된 이메일이에요.');
-    await F.fs.setDoc(F.fs.doc(F.db, 'members', em), { role, status: 'active', added: Date.now(), by: myId() }); await distribute([em]); held = null; okNote = `${em}을(를) 추가했어요. 그 줄의 '초대 안내 복사'를 눌러 안내문을 보내 주세요.`; }));
+    await F.fs.setDoc(F.fs.doc(F.db, 'members', em), { role, status: 'active', added: Date.now(), by: myId() }); await distribute([em]); held = null; okNote = `${em}을(를) 추가했어요. 그 줄의 '초대 복사'를 눌러 안내문을 보내 주세요.`; }));
   all('[data-inv]', (b) => copy(inviteText(b.dataset.inv), `${b.dataset.inv}에게 보낼 초대 안내문을 복사했어요. 메신저나 메일에 붙여 넣어 보내 주세요.`));
   all('[data-give]', (b) => act('앱을 보내는 중', async () => { await distribute([b.dataset.give]); okNote = `${b.dataset.give}에게 앱을 보냈어요.`; }));
   all('[data-role]', (b) => act('바꾸는 중', async () => { await F.fs.updateDoc(F.fs.doc(F.db, 'members', b.dataset.role), { role: b.dataset.v, changed: Date.now(), by: myId() }); okNote = `${b.dataset.role}을(를) ${b.dataset.v === 'admin' ? '관리자로' : '구성원으로'} 바꿨어요.`; }));
