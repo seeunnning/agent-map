@@ -171,7 +171,7 @@ function render(stay) { if (launched) return; const box = $('shBox'); if (!box) 
   else if (!user) h = `<div class="card sh-card">${hd(mode === 'up' ? 'SIGN UP' : 'LOGIN', mode === 'up' ? '처음 가입' : '로그인')}<div class="seg two"><button data-mode="in"${mode === 'in' ? ' class="on"' : ''}>로그인</button><button data-mode="up"${mode === 'up' ? ' class="on"' : ''}>처음이에요</button></div>
       <label>이메일<input type="email" id="shEm" autocomplete="username" placeholder="name@company.com"></label><label>비밀번호<input type="password" id="shPw" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" placeholder="${mode === 'up' ? '6자 이상' : ''}"></label>
       ${mode === 'up' ? '<p class="hint">관리자가 등록해 준 이메일로 가입하세요. 가입하면 그 주소로 인증 메일이 가요.</p><button class="pri wide" id="shUp">가입하고 인증 메일 받기</button>' : '<button class="pri wide" id="shIn">로그인</button>'}${tail}
-      ${mode === 'in' ? '<p class="links"><button class="lnk" id="shRs">비밀번호를 잊었어요</button></p>' : ''}</div><p class="under"><button class="lnk" id="shUnlink">다른 팀으로 바꾸기</button></p>`;
+      ${mode === 'in' ? '<p class="links"><button class="lnk" id="shRs">비밀번호를 잊었어요</button></p>' : ''}</div>`;
   else if (!user.emailVerified) h = `<div class="card sh-card">${hd('VERIFY', '이메일 인증')}<p><b>${esc(user.email)}</b>(으)로 인증 메일을 보냈어요.</p><ol class="ad-steps"><li>메일함에서 인증 메일 열기 <span class="hint">(안 보이면 스팸함)</span></li><li>메일 안의 링크 누르기</li><li>여기로 돌아와 아래 버튼 누르기</li></ol><button class="pri wide" id="shChk">인증을 마쳤어요</button>${tail}<p class="links"><button class="lnk" id="shResend">메일 다시 받기</button></p></div>`;
   else if (!active()) h = `<div class="card sh-card">${hd('ACCESS', '사용 권한')}<p><b>${esc(user.email)}</b></p><p>${me && me.status === 'blocked' ? '관리자가 이 계정의 사용을 중지했어요. 관리자에게 문의해 주세요.' : '아직 구성원으로 등록되지 않은 이메일이에요. 관리자에게 이 이메일을 등록해 달라고 요청해 주세요.'}</p><button class="pri wide" id="shChk">다시 확인</button>${tail}</div>`;
   else if (!stay && !adminView && !busy && !note) { top(false); start(); return; }
@@ -180,7 +180,6 @@ function render(stay) { if (launched) return; const box = $('shBox'); if (!box) 
   box.innerHTML = h; top(false); wire(); }
 function wire() { const on = (id, fn) => { const n = $(id); if (n) n.onclick = fn; }, v = (id) => val(id);
   on('shCfgOk', () => { const c = parseConfig(v('shCfg')); if (!c) { note = '연결 정보를 읽지 못했어요. 팀 연결 코드를 그대로 붙여 넣어 주세요.'; render(); return; } ls.set('am.fb', JSON.stringify(c)); note = ''; render(); fb().then(() => render()).catch((e) => { note = '연결하지 못했어요: ' + msg(e); render(); }); });
-  on('shUnlink', () => { ls.set('am.fb', ''); location.reload(); });
   on('shIn', () => run('로그인하는 중', () => F.auth.signInWithEmailAndPassword(F.au, v('shEm'), val('shPw', true))));
   on('shUp', () => run('가입하는 중', async () => { const c = await F.auth.createUserWithEmailAndPassword(F.au, v('shEm'), val('shPw', true)); await F.auth.sendEmailVerification(c.user); }));
   on('shRs', () => run('메일 보내는 중', async () => { if (!v('shEm')) throw new Error('이메일을 먼저 적어 주세요.'); await F.auth.sendPasswordResetEmail(F.au, v('shEm')); note = '가입된 이메일이라면 비밀번호 재설정 메일이 갔어요.'; }));
