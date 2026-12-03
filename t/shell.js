@@ -143,7 +143,7 @@ function adminHtml(tail) { const T = [['mem', '구성원'], ['ver', '앱 버전'
         <label><span>공공데이터포털 인증키 ${st('dkey')}</span><input type="password" id="adK2" autocomplete="off" placeholder="${ph('dkey', '일반 인증키 붙여 넣기 (Encoding·Decoding 아무거나)')}"></label>
         <label><span>Mapillary 토큰 <i>거리 사진 · 선택</i> ${st('mly')}</span><input type="password" id="adK3" autocomplete="off" placeholder="${ph('mly', 'MLY|로 시작')}"></label></div>
         <div class="row"><button class="pri" id="adKSave">저장</button>${A.keys ? '<button id="adKDel">모두 지우기</button>' : ''}</div>
-        <p class="hint">비워 둔 칸은 지금 저장된 값을 그대로 둬요. 저장한 키는 암호화되고 이 화면에도 다시 표시되지 않아요.<br>VWorld 키는 브이월드에 서비스 URL을 <code>${esc(siteDomain())}</code>(으)로 등록한 것이어야 해요.</p>`
+        <p class="hint" style="margin-top:16px">비워 둔 칸은 지금 저장된 값을 그대로 둬요. 저장한 키는 암호화되고 이 화면에도 다시 표시되지 않아요.</p>`
         : '<p class="sh-note">앱 버전 탭에서 최신 버전 파일을 한 번 올리면 여기서 키를 넣을 수 있어요.</p>'}`; }
   else if (tab === 'trace') h += `<div class="hd"><b>TRACE</b><span>유출 추적</span></div><p class="hint">밖에서 발견된 앱 코드를 붙여 넣으면 누구에게 배포된 사본인지 찾아요. 일부만 있어도 돼요.</p><textarea id="shTrace" rows="5" placeholder="발견된 코드 붙여 넣기"></textarea><div class="row"><button class="pri" id="shTraceGo">찾기</button></div><div id="shTraceOut"></div>`;
   else h += `<div class="hd"><b>HELP</b><span>이럴 땐 이렇게</span></div><div class="ad-faq">
