@@ -175,7 +175,7 @@ function wire() { const on = (id, fn) => { const n = $(id); if (n) n.onclick = f
   ['shEm', 'shPw'].forEach((id) => { const n = $(id); if (n) n.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); const go = $('shIn') || $('shUp'); if (go) go.click(); } }; });
   const cf = $('shCfg'); if (cf) cf.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('shCfgOk').click(); } }; }
 
-window.__shell = { launch, loadAdmin, inviteText, get A() { return A; }, stamp, markOf, parseConfig, chunks, pack, unpack, upload, distribute, fetchBundle, trace, set user(v) { user = v; }, set me(v) { me = v; }, set F(v) { F = v; }, get state() { return { cfg: !!cfg(), user: user && user.email, verified: !!(user && user.emailVerified), active: active(), admin: admin(), launched }; } };
+window.__shell = { launch, render, loadAdmin, inviteText, get A() { return A; }, stamp, markOf, parseConfig, chunks, pack, unpack, upload, distribute, fetchBundle, trace, set user(v) { user = v; }, set me(v) { me = v; }, set F(v) { F = v; }, get state() { return { cfg: !!cfg(), user: user && user.email, verified: !!(user && user.emailVerified), active: active(), admin: admin(), launched }; } };
 if (window.__shellDev) return;
 render(); if (cfg()) fb().then(() => render()).catch((e) => { note = '연결하지 못했어요: ' + msg(e); render(); });
 })();
