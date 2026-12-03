@@ -34,7 +34,7 @@ body.sh input:focus,body.sh textarea:focus,body.sh select:focus{border-color:#11
 .ad-steps{margin:4px 0 14px;padding-left:20px}.ad-steps li{margin:3px 0}body.sh code{font:12px ui-monospace,Consolas,monospace;background:#f4f4f2;padding:1px 5px}
 .ad-stat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.ad-stat .card{padding:14px 16px;min-width:0}.ad-stat span{display:block;font-size:10px;font-weight:700;letter-spacing:.06em;color:#8a8a8a}.ad-stat b{display:block;font-size:20px;line-height:1.35;font-weight:700}.ad-stat i{display:block;font-style:normal;font-size:11px;color:#8a8a8a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ad-ok{color:#1b6e3c;background:#eef7f0;border:1px solid #cfe6d5;padding:8px 12px;margin:0 0 10px}.ad-sec.wait{opacity:.5;pointer-events:none}.ad-sec p{margin:0 0 10px}
-.ad-add{display:flex;gap:8px;margin-bottom:8px}.ad-add input{flex:1;min-width:0}body.sh .ad-add select{width:auto}.ad-list{border-top:1px solid #1a1a1a;margin-top:14px}
+.ad-add{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}.ad-add input{flex:1;min-width:0}body.sh .ad-add select{width:auto}.ad-list{border-top:1px solid #1a1a1a;margin-top:14px}
 .ad-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #eee}.ad-row>div:first-child{min-width:0}.ad-row b{display:block;word-break:break-all;font-weight:600}.ad-row span{font-size:11.5px;color:#8a8a8a}.ad-row em{font-style:normal;color:#b3261e}.ad-row.off b{color:#999;text-decoration:line-through}
 .ad-btns{display:flex;gap:6px;align-items:center;flex:none}body.sh .ad-btns button{min-height:30px;padding:0 10px}
 .more{position:relative}.more summary{list-style:none;cursor:pointer;border:1px solid #d4d4d4;min-height:30px;padding:0 10px;display:flex;align-items:center;font-size:12px;font-weight:600;background:#fff}.more summary::-webkit-details-marker{display:none}.more summary::after{content:"▾";margin-left:5px;font-size:10px;color:#888}.more[open] summary{border-color:#111}
@@ -47,6 +47,8 @@ body.sh input:focus,body.sh textarea:focus,body.sh select:focus{border-color:#11
 .ad-keys label span{display:flex;gap:8px;align-items:center;font-size:12px;color:#111;font-weight:600}.ad-keys label span i{font-style:normal;font-weight:400;color:#8a8a8a}.ad-keys em{font-style:normal;font-weight:400;font-size:11px;color:#8a8a8a;margin-left:auto}.ad-keys em.on{color:#1b6e3c}
 .ad-grp{display:flex;align-items:center;gap:8px;padding:14px 0 8px;border-bottom:1px solid #1a1a1a}.ad-list{border-top:0!important;margin-top:4px!important}.ad-grp b{font-size:13px}.ad-grp span{font-size:11px;color:#8a8a8a}.ad-grp .more{margin-left:auto}.ad-grp .more summary{border:0;color:#8a8a8a;font-weight:400;min-height:24px;padding:0}.ad-grp.edit input{flex:1;min-width:0}.ad-empty{padding:10px 0;margin:0!important;border-bottom:1px solid #eee}
 .more label.mv{display:grid;gap:4px;padding:10px 12px;margin:0;border-bottom:1px solid #eee;font-size:11px;color:#8a8a8a}.more label.mv select{min-height:32px;padding:4px 6px;font-size:12px}.more>div{min-width:180px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.seg.two{display:flex}.ad-stat i em,.ad-row em{font-style:normal;color:#b3261e}body.sh .seg.tabs button i{font-style:normal;background:#b3261e;color:#fff;border-radius:9px;font-size:10px;padding:1px 6px;margin-left:4px}
+.ad-reqs{border-top:1px solid #1a1a1a}.ad-req{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #eee;flex-wrap:wrap}.ad-req b{display:block;font-size:14px}.ad-req span{display:block;font-size:11.5px;color:#8a8a8a;word-break:break-all}body.sh .ad-req select{width:auto;min-height:30px;padding:2px 6px;font-size:12px}
 </style>
 </head>
 <body class="sh">
@@ -54,6 +56,6 @@ body.sh input:focus,body.sh textarea:focus,body.sh select:focus{border-color:#11
 <main id="shMain"><div id="shBox"></div><noscript>JavaScript를 켜야 쓸 수 있어요.</noscript></main>
 <script src="../lib/maplibre-gl.js"></script>
 <script src="../lib/proj4.js"></script>
-<script src="shell.js?v=12"></script>
+<script src="shell.js?v=14"></script>
 </body>
 </html>
