@@ -7,13 +7,14 @@ const ls = { get: (k) => { try { return localStorage.getItem(k) || ''; } catch (
 const b64 = { enc: (s) => btoa(unescape(encodeURIComponent(s))), dec: (s) => decodeURIComponent(escape(atob(s))) };
 const ADMIN = /[?&#]admin\b/.test(location.search + location.hash);
 let F = null, user = null, me = null, busy = '', note = '', launched = false;
-let adminView = ADMIN, A = null, tab = 'mem', pend = null, okNote = '', loadingA = false, mode = 'in', editTeam = '', signing = false;   // 관리자 화면: A=불러온 자료, pend=올리려고 고른 새 버전
+let adminView = ADMIN, A = null, tab = 'mem', pend = null, okNote = '', loadingA = false, mode = 'in', editTeam = '', signing = false, keepWish = null;   // 관리자 화면: A=불러온 자료, pend=올리려고 고른 새 버전
 
 function parseConfig(txt) { txt = (txt || '').trim(); if (!txt) return null;
   if (/^AM1\./.test(txt)) { try { return JSON.parse(b64.dec(txt.slice(4))); } catch (e) { return null; } }
   const o = {}; ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId'].forEach((k) => { const m = new RegExp(k + '["\']?\\s*:\\s*["\']([^"\']+)["\']').exec(txt); if (m) o[k] = m[1]; });
   return o.apiKey && o.projectId && o.authDomain ? o : null; }
 const cfg = () => { try { return JSON.parse(ls.get('am.fb') || 'null'); } catch (e) { return null; } };
+const HASH0 = location.hash;   // 아래에서 주소의 꼬리표(#…)를 지우므로, 개인 링크 코드를 읽을 수 있게 먼저 보관
 // 초대 링크(…/t/#join=AM1.…)로 들어오면 팀 연결 코드를 붙여 넣는 단계를 건너뜀
 (() => { const m = /[#&]join=([^&]+)/.exec(location.hash); if (!m) return; let c = null; try { c = parseConfig(decodeURIComponent(m[1])); } catch (e) {} if (c && !ls.get('am.fb')) ls.set('am.fb', JSON.stringify(c)); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} })();
 const IDD = '@id.agentmap.invalid';   // 사번 로그인용 계정 주소(실제 메일 주소가 아님). 예전 이메일 계정(관리자)은 그대로 이메일이 식별자
@@ -23,7 +24,7 @@ const normNo = (x) => String(x || '').trim().toLowerCase(), okNo = (x) => /^[a-z
 const rnd = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
 const whoAmI = () => (me && me.name) || myId();
 // 개인 링크(…#i=사번.일회용코드)로 들어온 경우: 새로 고쳐도 남도록 이 탭에만 적어 둠
-let inv = (() => { const m = /[#&]i=([A-Za-z0-9_-]+)\.([a-f0-9]{16,})/.exec(location.hash); let v = null; try { if (m) { v = { id: m[1].toLowerCase(), t: m[2] }; sessionStorage.setItem('am.inv', JSON.stringify(v)); } else v = JSON.parse(sessionStorage.getItem('am.inv') || 'null'); } catch (e) {} return v; })();
+let inv = (() => { const m = /[#&]i=([A-Za-z0-9_-]+)\.([a-f0-9]{16,})/.exec(HASH0); let v = null; try { if (m) { v = { id: m[1].toLowerCase(), t: m[2] }; sessionStorage.setItem('am.inv', JSON.stringify(v)); } else v = JSON.parse(sessionStorage.getItem('am.inv') || 'null'); } catch (e) {} return v; })();
 const dropInv = () => { inv = null; try { sessionStorage.removeItem('am.inv'); } catch (e) {} };
 const active = () => !!(user && me && me.status === 'active'), admin = () => active() && me.role === 'admin';
 const KO = { 'auth/invalid-credential': '사번이나 비밀번호가 맞지 않아요.', 'auth/wrong-password': '사번이나 비밀번호가 맞지 않아요.', 'auth/user-not-found': '사번이나 비밀번호가 맞지 않아요.', 'auth/email-already-in-use': '이미 가입된 사번이에요. 로그인해 주세요.', 'auth/weak-password': '비밀번호는 6자 이상으로 해 주세요.', 'auth/invalid-email': '이메일 형식이 맞지 않아요.', 'auth/missing-password': '비밀번호를 적어 주세요.', 'auth/too-many-requests': '시도가 너무 많았어요. 잠시 뒤에 다시 해 주세요.', 'auth/user-disabled': '사용이 중지된 계정이에요. 관리자에게 문의해 주세요.', 'auth/network-request-failed': '인터넷 연결을 확인해 주세요.', 'permission-denied': '권한이 없어요. 아직 승인되지 않았거나 차단된 계정이에요.' };
@@ -215,9 +216,10 @@ function render(stay) { if (launched) return; const box = $('shBox'); if (!box) 
   else if (!F) h = `<div class="card sh-card"><p class="sh-busy">연결하는 중…</p>${tail}</div>`;
   else if (!user && inv) h = `<div class="card sh-card">${hd('WELCOME', '초대받은 가입')}<p>사번 <b>${esc(inv.id)}</b> 전용 링크로 들어왔어요. 아래만 정하면 바로 쓸 수 있어요.</p>${person}<label>비밀번호<input type="password" id="shPw" autocomplete="new-password" placeholder="6자 이상"></label><button class="pri wide" id="shJoin">가입하고 시작</button>${tail}<p class="links"><button class="lnk" id="shNoInv">이미 가입했어요 (로그인)</button></p></div>`;
   else if (!user) h = `<div class="card sh-card">${hd(mode === 'up' ? 'SIGN UP' : 'LOGIN', mode === 'up' ? '가입 신청' : '로그인')}<div class="seg two"><button data-mode="in"${mode === 'in' ? ' class="on"' : ''}>로그인</button><button data-mode="up"${mode === 'up' ? ' class="on"' : ''}>처음이에요</button></div>
-      <label>사번<input type="text" id="shNo" autocomplete="username" maxlength="60" placeholder="사번"></label>${mode === 'up' ? person : ''}<label>비밀번호<input type="password" id="shPw" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" placeholder="${mode === 'up' ? '6자 이상' : ''}"></label>
+      <label>사번<input type="text" id="shNo" autocomplete="username" maxlength="60" placeholder="사번" value="${mode === 'in' ? esc(ls.get('am.no')) : ''}"></label>${mode === 'up' ? person : ''}<label>비밀번호<input type="password" id="shPw" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" placeholder="${mode === 'up' ? '6자 이상' : ''}"></label>
       ${mode === 'up' ? `<button class="pri wide" id="shUp">가입 신청</button><p class="hint" style="margin-top:10px">관리자가 확인하고 승인하면 사번과 비밀번호로 로그인해서 바로 쓸 수 있어요. 관리자에게 개인 링크를 받았다면 그 링크로 들어오세요.</p>` : '<button class="pri wide" id="shIn">로그인</button>'}${tail}
-      ${mode === 'in' ? '<p class="links"><button class="lnk" id="shRs">비밀번호를 잊었어요</button></p>' : ''}</div>`;
+      ${mode === 'in' ? `<div class="opts"><label class="chk"><input type="checkbox" id="shKeep"${(keepWish === null ? !!ls.get('am.no') : keepWish) ? ' checked' : ''}>사번 저장</label><button class="lnk" id="shRs">비밀번호를 잊었어요</button></div>` : ''}</div>`;
+  else if (inv && myId() !== inv.id) h = `<div class="card sh-card">${hd('WELCOME', '초대받은 가입')}<p>사번 <b>${esc(inv.id)}</b> 전용 링크로 들어왔는데, 이 브라우저는 지금 <b>${esc(whoAmI())}</b>(으)로 로그인돼 있어요.</p><button class="pri wide" id="shOutInv">로그아웃하고 ${esc(inv.id)}(으)로 가입하기</button>${tail}<p class="links"><button class="lnk" id="shNoInv">지금 계정으로 계속 쓰기</button></p></div>`;
   else if (me && me.status === 'pending') h = `<div class="card sh-card">${hd('PENDING', '승인 대기')}<p><b>${esc(whoAmI())}</b>님, 가입 신청을 보냈어요.</p><p>관리자가 승인하면 이 화면에서 바로 쓸 수 있어요. 따로 알림은 가지 않으니 승인 여부는 관리자에게 확인해 주세요.</p><button class="pri wide" id="shChk">승인됐는지 확인</button>${tail}</div>`;
   else if (me && me.status === 'blocked') h = `<div class="card sh-card">${hd('ACCESS', '사용 권한')}<p><b>${esc(whoAmI())}</b></p><p>관리자가 이 계정의 사용을 중지했어요. 관리자에게 문의해 주세요.</p><button class="pri wide" id="shChk">다시 확인</button>${tail}</div>`;
   else if (!active()) h = `<div class="card sh-card">${hd('ACCESS', '사용 권한')}<p><b>${esc(myId())}</b></p><p>이 계정은 지금 쓸 수 없어요. 가입 신청이 거절됐거나 비밀번호가 초기화됐을 수 있어요. 관리자에게 문의해 주세요.</p>${inv ? '<button class="pri wide" id="shOutInv">받은 개인 링크로 다시 가입하기</button>' : '<button class="pri wide" id="shChk">다시 확인</button>'}${tail}</div>`;
@@ -234,8 +236,8 @@ function wire() { const on = (id, fn) => { const n = $(id); if (n) n.onclick = f
   const signUp = async (no, pw, write, deniedMsg) => { const sl = rnd(6); signing = true; try { const c = await F.auth.createUserWithEmailAndPassword(F.au, no + '.' + sl + IDD, pw); user = c.user;
       try { await write(c.user); await F.fs.setDoc(idDoc(no), { s: sl }); } catch (e) { try { await F.auth.deleteUser(c.user); } catch (x) { try { await F.auth.signOut(F.au); } catch (y) {} } user = null; me = null; throw (e && (e.code === 'permission-denied' || e.code === 'not-found')) ? new Error(deniedMsg) : e; }
       await loadMe(); } finally { signing = false; } };
-  on('shIn', () => run('로그인하는 중', async () => { const raw = v('shNo'), pw = val('shPw', true); if (!raw) throw new Error('사번을 적어 주세요.'); if (!pw) throw new Error('비밀번호를 적어 주세요.'); if (raw.includes('@')) { await F.auth.signInWithEmailAndPassword(F.au, raw, pw); return; }   // 예전 이메일 계정
-    const no = normNo(raw); if (!okNo(no)) throw new Error('사번은 영문·숫자로 적어 주세요.'); const d = await F.fs.getDoc(idDoc(no)); if (!d.exists()) throw new Error("가입되지 않은 사번이에요. '처음이에요'에서 가입 신청을 하거나, 관리자에게 받은 개인 링크로 들어와 주세요."); await F.auth.signInWithEmailAndPassword(F.au, no + '.' + d.data().s + IDD, pw); }));
+  on('shIn', () => { const keep = keepWish = !!($('shKeep') && $('shKeep').checked); run('로그인하는 중', async () => { const raw = v('shNo'), pw = val('shPw', true); const remember = () => ls.set('am.no', keep ? raw.trim() : ''); if (!raw) throw new Error('사번을 적어 주세요.'); if (!pw) throw new Error('비밀번호를 적어 주세요.'); if (raw.includes('@')) { await F.auth.signInWithEmailAndPassword(F.au, raw, pw); remember(); return; }   // 예전 이메일 계정
+    const no = normNo(raw); if (!okNo(no)) throw new Error('사번은 영문·숫자로 적어 주세요.'); const d = await F.fs.getDoc(idDoc(no)); if (!d.exists()) throw new Error("가입되지 않은 사번이에요. '처음이에요'에서 가입 신청을 하거나, 관리자에게 받은 개인 링크로 들어와 주세요."); await F.auth.signInWithEmailAndPassword(F.au, no + '.' + d.data().s + IDD, pw); remember(); }); });
   on('shUp', () => run('가입 신청을 보내는 중', async () => { const no = normNo(v('shNo')); if (!no) throw new Error('사번을 적어 주세요.'); if (!okNo(no)) throw new Error('사번은 영문·숫자로 적어 주세요. (띄어쓰기 없이)'); const d = who(), pw = newPw();
     if ((await F.fs.getDoc(idDoc(no))).exists()) throw new Error('이미 가입했거나 신청한 사번이에요. 로그인해 보세요. 비밀번호를 잊었다면 관리자에게 초기화를 요청해 주세요.');
     await signUp(no, pw, (u) => F.fs.setDoc(mDoc(no), { status: 'pending', role: 'member', team: '', uid: u.uid, name: d.name, dept: d.dept, requested: Date.now() }), '이 사번은 관리자가 이미 등록해 두었어요. 관리자에게 받은 개인 링크로 가입해 주세요.'); }));
