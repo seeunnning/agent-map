@@ -7,7 +7,7 @@ const ls = { get: (k) => { try { return localStorage.getItem(k) || ''; } catch (
 const b64 = { enc: (s) => btoa(unescape(encodeURIComponent(s))), dec: (s) => decodeURIComponent(escape(atob(s))) };
 const ADMIN = /[?&#]admin\b/.test(location.search + location.hash);
 let F = null, user = null, me = null, busy = '', note = '', launched = false;
-let adminView = ADMIN, A = null, tab = 'mem', pend = null, okNote = '', loadingA = false;   // 관리자 화면: A=불러온 자료, pend=올리려고 고른 새 버전
+let adminView = ADMIN, A = null, tab = 'mem', pend = null, okNote = '', loadingA = false, mode = 'in';   // 관리자 화면: A=불러온 자료, pend=올리려고 고른 새 버전
 
 function parseConfig(txt) { txt = (txt || '').trim(); if (!txt) return null;
   if (/^AM1\./.test(txt)) { try { return JSON.parse(b64.dec(txt.slice(4))); } catch (e) { return null; } }
@@ -69,7 +69,7 @@ const idb = (mode, fn) => new Promise((ok) => { try { const r = indexedDB.open('
 async function fetchBundle() { const ref = F.fs.doc(F.db, 'code', myId()), head = (await F.fs.getDoc(ref)).data(); if (!head) return null;
   const key = myId() + '|' + head.v + '|' + head.updated, c = await idb('readonly', (s) => s.get('bundle')); if (c && c.key === key) return JSON.parse(c.data);
   const data = await getParts(ref, head.n); await idb('readwrite', (s) => s.put({ key, data }, 'bundle')); return JSON.parse(data); }
-function launch(b) { launched = true; F.ok = true; window.__fbShell = F;
+function launch(b) { launched = true; document.onclick = null; F.ok = true; window.__fbShell = F;
   document.title = 'Agent.Map — site analysis'; document.body.className = ''; document.body.innerHTML = b.html;
   const st = document.createElement('style'); st.textContent = b.css; document.head.appendChild(st); const old = $('shellCss'); if (old) old.remove();
   const sc = document.createElement('script'); sc.textContent = b.js; document.body.appendChild(sc); }
@@ -89,38 +89,39 @@ const act = (label, fn) => run(label, async () => { okNote = ''; await fn(); awa
 async function removeMember(em) { try { const ref = F.fs.doc(F.db, 'code', em), head = (await F.fs.getDoc(ref)).data(); if (head && head.n) for (let i = 0; i < head.n; i++) await F.fs.deleteDoc(F.fs.doc(ref, 'parts', String(i))); await F.fs.deleteDoc(ref); } catch (e) {}
   await F.fs.deleteDoc(F.fs.doc(F.db, 'members', em)); }
 const cmpV = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
-function adminHtml(tail) { const T = [['mem', '구성원'], ['ver', '앱 버전'], ['key', '팀 공용 키'], ['trace', '유출 추적'], ['help', '도움말']];
-  let h = `<div class="ad-top"><div><b>관리자 화면</b><span>${esc(user.email)}</span></div><div class="row"><button class="pri" id="shGo">앱 열기</button><button id="shOut">로그아웃</button></div></div>`;
-  if (!A) return h + `<p class="sh-busy">불러오는 중…</p>${tail}`;
+function adminHtml(tail) { const T = [['mem', '구성원'], ['ver', '앱 버전'], ['key', '인증키'], ['trace', '유출 추적'], ['help', '도움말']];
+  let h = `<div class="hd xl"><b>ADMIN</b><span>관리자 화면</span></div>`;
+  if (!A) return h + `<div class="card"><p class="sh-busy">불러오는 중…</p>${tail}</div>`;
   const m = A.meta, act_ = A.rows.filter((r) => r.status === 'active'), adm = act_.filter((r) => r.role === 'admin').length, blk = A.rows.length - act_.length, lack = m ? act_.filter((r) => A.codes[r.id] !== m.v).length : 0;
-  h += `<div class="ad-stat"><div><span>배포된 앱</span><b>${m ? 'v' + esc(m.v) : '없음'}</b><i>${m ? esc(when(m.updated)) : '앱 버전 탭에서 올려 주세요'}</i></div><div><span>구성원</span><b>${act_.length}명</b><i>관리자 ${adm}${blk ? ' · 차단 ' + blk : ''}${lack ? ' · 앱 미전달 ' + lack : ''}</i></div><div><span>팀 공용 키</span><b>${A.keys ? '저장됨' : '없음'}</b><i>${A.keys ? esc(when(A.keys.updated)) : '팀 공용 키 탭 참고'}</i></div></div>`;
-  h += `${okNote ? `<p class="ad-ok">${esc(okNote)}</p>` : ''}${tail}<nav class="ad-tabs">${T.map(([k, n]) => `<button data-tab="${k}"${tab === k ? ' class="on"' : ''}>${n}</button>`).join('')}</nav><section class="ad-sec${busy ? ' wait' : ''}">`;
-  if (tab === 'mem') { h += `<p class="hint">여기에 등록한 이메일만 가입하고 쓸 수 있어요. 등록 → 초대 안내 보내기 → 그 사람이 가입, 순서예요.</p>
-      <div class="ad-add"><input type="email" id="adNew" placeholder="새 구성원 이메일"><select id="adRole"><option value="member">구성원</option><option value="admin">관리자</option></select><button class="pri" id="adAdd">추가</button></div>
+  h += `<div class="ad-stat"><div class="card"><span>APP</span><b>${m ? 'v' + esc(m.v) : '없음'}</b><i>${m ? esc(when(m.updated)) + ' 배포' : '아직 올린 앱이 없어요'}</i></div><div class="card"><span>MEMBERS</span><b>${act_.length}명</b><i>관리자 ${adm}명${blk ? ' · 차단 ' + blk : ''}${lack ? ' · 앱 미전달 ' + lack : ''}</i></div><div class="card"><span>KEYS</span><b>${A.keys ? '저장됨' : '없음'}</b><i>${A.keys ? esc(when(A.keys.updated)) + ' 저장' : '인증키 탭에서 안내'}</i></div></div>`;
+  h += `<div class="seg tabs">${T.map(([k, n]) => `<button data-tab="${k}"${tab === k ? ' class="on"' : ''}>${n}</button>`).join('')}</div>${okNote ? `<p class="ad-ok">${esc(okNote)}</p>` : ''}${tail}<section class="card ad-sec${busy ? ' wait' : ''}">`;
+  if (tab === 'mem') { h += `<div class="ad-add"><input type="email" id="adNew" placeholder="새 구성원의 이메일"><select id="adRole"><option value="member">구성원</option><option value="admin">관리자</option></select><button class="pri" id="adAdd">추가</button></div>
+      <p class="hint">등록한 이메일만 가입할 수 있어요. 추가한 뒤 <b>초대 복사</b>로 안내문을 보내 주세요.</p>
       <div class="ad-list">${A.rows.map((r) => { const self = r.id === myId(), on = r.status === 'active', last = r.role === 'admin' && on && adm <= 1, has = m && A.codes[r.id] === m.v, id = esc(r.id);
-        return `<div class="ad-row${on ? '' : ' off'}"><div><b>${id}</b><span>${r.role === 'admin' ? '관리자' : '구성원'} · ${on ? '사용 중' : '차단됨'}${self ? ' · 나' : ''}${on && m && !has ? ' · <em>앱 미전달</em>' : ''}</span></div><div class="ad-btns">${on && m && !has ? `<button data-give="${id}">앱 보내기</button>` : ''}<button data-inv="${id}">초대 안내 복사</button>${self || last ? `<span class="hint">${self ? '' : '마지막 관리자'}</span>` : `<button data-role="${id}" data-v="${r.role === 'admin' ? 'member' : 'admin'}">${r.role === 'admin' ? '구성원으로' : '관리자로'}</button><button data-st="${id}" data-v="${on ? 'blocked' : 'active'}">${on ? '차단' : '차단 해제'}</button><button data-del="${id}">삭제</button>`}</div></div>`; }).join('')}</div>
-      <p class="hint"><b>관리자</b>는 이 화면(구성원·키·앱 버전 관리)을 쓸 수 있는 사람이에요. 한 명만 두면 그 사람이 자리를 비울 때 곤란하니 <b>2명 이상</b>을 권해요.<br><b>차단</b>은 즉시 사용을 막되 기록은 남기고(다시 해제 가능), <b>삭제</b>는 목록에서 완전히 지웁니다. 그 사람이 저장한 팀 프로젝트는 남아요.</p>`; }
+        return `<div class="ad-row${on ? '' : ' off'}"><div><b>${id}</b><span>${r.role === 'admin' ? '관리자' : '구성원'}${on ? '' : ' · 차단됨'}${self ? ' · 나' : ''}${on && m && !has ? ' · <em>앱 미전달</em>' : ''}</span></div><div class="ad-btns">${on && m && !has ? `<button data-give="${id}">앱 보내기</button>` : ''}${self ? '' : `<button data-inv="${id}">초대 복사</button>`}${self || last ? '' : `<details class="more"><summary>관리</summary><div><button data-role="${id}" data-v="${r.role === 'admin' ? 'member' : 'admin'}">${r.role === 'admin' ? '구성원으로 바꾸기' : '관리자로 바꾸기'}</button><button data-st="${id}" data-v="${on ? 'blocked' : 'active'}">${on ? '차단' : '차단 해제'}</button><button data-del="${id}">삭제</button></div></details>`}</div></div>`; }).join('')}</div>
+      ${adm < 2 ? '<p class="hint">관리자가 한 명뿐이에요. 자리를 비울 때를 대비해 한 명 더 지정해 두기를 권해요.</p>' : ''}`; }
   else if (tab === 'ver') { const c = pend && m ? cmpV(pend.v, m.v) : 1;
-    h += `<p>지금 배포된 앱: <b>${m ? 'v' + esc(m.v) : '없음'}</b>${m ? ` <span class="hint">(${esc(when(m.updated))}${m.by ? ' · ' + esc(m.by) : ''})</span>` : ''}</p>
-      <h4>새 버전 올리기</h4><p class="hint">개발 담당에게 받은 새 버전 파일(<code>agentmap-bundle.json.gz</code> 또는 <code>.json</code>)을 넣으면 버전을 확인한 뒤 모든 구성원에게 배포해요. 구성원은 다음에 접속할 때 자동으로 새 버전을 받습니다.</p>
-      ${pend ? `<div class="ad-pend"><p><b>v${esc(pend.v)}</b>${pend.built ? ` <span class="hint">(${esc(when(Date.parse(pend.built)) || String(pend.built))} 빌드)</span>` : ''} 파일을 확인했어요. ${m ? `지금 v${esc(m.v)} → <b>v${esc(pend.v)}</b>` : ''}</p>${c < 0 ? '<p class="sh-note">지금 배포된 것보다 낮은 버전이에요. 이전 버전으로 되돌리려는 게 맞을 때만 진행해 주세요.</p>' : c === 0 ? '<p class="hint">지금과 같은 버전이에요. 그대로 다시 배포할 수 있어요.</p>' : ''}<div class="row"><button class="pri" id="adDeploy">구성원 ${act_.length}명에게 배포</button><button id="adCancel">취소</button></div></div>`
-        : `<label class="ad-drop" id="adDrop"><input type="file" id="shFile" accept=".json,.gz,application/json,application/gzip"><span>새 버전 파일을 여기에 끌어다 놓거나, 눌러서 고르세요</span></label>`}
-      <h4>지금 버전 다시 보내기</h4><p class="hint">구성원이 “앱이 안 열려요”, “아직 앱이 배포되지 않았어요라고 나와요”라고 하면 눌러 보세요. 지금 버전을 구성원 모두에게 다시 만들어 보냅니다.</p><div class="row"><button id="adRedo"${m ? '' : ' disabled'}>모든 구성원에게 다시 보내기</button></div>`; }
-  else if (tab === 'key') h += `<p>VWorld·공공데이터포털·Mapillary 인증키는 관리자가 한 번 넣어 두면 모든 구성원이 함께 써요. 구성원은 키를 따로 넣지 않습니다.</p><p>지금 상태: <b>${A.keys ? '저장됨' : '아직 없음'}</b>${A.keys ? ` <span class="hint">(${esc(when(A.keys.updated))}${A.keys.by ? ' · ' + esc(A.keys.by) : ''})</span>` : ''}</p>
-      <h4>키를 넣거나 바꾸려면</h4><ol class="ad-steps"><li>위의 <b>앱 열기</b>를 누릅니다.</li><li>앱 오른쪽 위 <b>SAVE ▾ → 팀 계정…</b>을 엽니다.</li><li><b>팀 공용 키</b>에 새 키를 붙여 넣고 <b>저장</b>합니다. 바꿀 키만 적으면 나머지는 그대로 둡니다.</li></ol>
-      <p class="hint">키는 암호화해서 저장하고, 이 화면에서는 보이지 않아요. VWorld 키는 브이월드에서 서비스 URL을 <code>${esc(location.hostname + '/' + (location.pathname.split('/').filter(Boolean)[0] || ''))}</code>(으)로 등록한 키여야 지도가 나옵니다.</p>`;
-  else if (tab === 'trace') h += `<p>앱 코드가 밖에서 발견됐을 때, 누구에게 배포된 사본인지 찾는 도구예요. 구성원마다 받는 코드에 보이지 않는 표식이 달라요.</p><textarea id="shTrace" rows="5" placeholder="발견된 코드를 여기에 붙여 넣기 (일부만 있어도 됩니다)"></textarea><div class="row"><button id="shTraceGo">누구 것인지 찾기</button></div><div id="shTraceOut"></div>`;
-  else h += `<dl class="ad-faq">
-      <dt>새 직원이 들어왔어요</dt><dd><b>구성원</b> 탭에서 이메일을 추가 → 그 줄의 <b>초대 안내 복사</b> → 메신저나 메일로 보내 주세요. 안내문의 링크로 들어와 그 이메일로 가입하면 됩니다.</dd>
-      <dt>퇴사자가 생겼어요</dt><dd><b>구성원</b> 탭에서 <b>차단</b>(즉시 사용 중지)이나 <b>삭제</b>를 누르세요. 열어 둔 화면도 몇 분 안에 닫힙니다.</dd>
-      <dt>“아직 구성원이 아니에요”라고 나온대요</dt><dd>등록한 이메일과 가입한 이메일이 글자 하나까지 같은지 확인해 주세요. 다르면 맞는 이메일을 새로 추가하면 됩니다.</dd>
-      <dt>인증 메일이 안 온대요 / 비밀번호를 잊었대요</dt><dd>스팸함을 먼저 확인하고, 로그인 화면의 <b>인증 메일 다시 보내기</b>·<b>비밀번호 재설정 메일</b>을 누르게 해 주세요. 관리자가 대신 해 줄 일은 없어요.</dd>
-      <dt>앱이 안 열린대요</dt><dd><b>구성원</b> 탭에서 그 사람 줄에 <b>앱 미전달</b>이 보이면 <b>앱 보내기</b>를, 아니면 <b>앱 버전</b> 탭의 <b>다시 보내기</b>를 눌러 주세요.</dd>
-      <dt>지도나 필지 정보가 안 나온대요</dt><dd>여러 사람이 동시에 그렇다면 인증키 문제일 가능성이 커요. <b>팀 공용 키</b> 탭을 따라 키를 다시 저장해 주세요.</dd>
-      <dt>관리자를 바꾸거나 늘리고 싶어요</dt><dd><b>구성원</b> 탭에서 <b>관리자로</b>를 누르면 됩니다. 관리자가 한 명뿐일 때는 그 사람을 내리거나 지울 수 없어요.</dd>
-      <dt>기능을 고치거나 추가하고 싶어요</dt><dd>앱 자체를 바꾸는 일은 개발 담당이 새 버전 파일을 만들어야 해요. 받은 파일은 <b>앱 버전</b> 탭에서 올리면 됩니다. 만드는 방법은 비공개 저장소의 <code>docs/DEPLOY.md</code>에 적혀 있어요.</dd></dl>`;
+    h += `<div class="hd"><b>UPDATE</b><span>새 버전 올리기</span></div>
+      ${pend ? `<div class="ad-pend"><p>${m ? `v${esc(m.v)} → ` : ''}<b>v${esc(pend.v)}</b>${pend.built ? ` <span class="hint">${esc(when(Date.parse(pend.built)) || String(pend.built))} 빌드</span>` : ''}</p>${c < 0 ? '<p class="sh-note">지금보다 낮은 버전이에요. 이전 버전으로 되돌릴 때만 진행해 주세요.</p>' : c === 0 ? '<p class="hint">지금과 같은 버전이에요.</p>' : ''}<div class="row"><button class="pri" id="adDeploy">구성원 ${act_.length}명에게 배포</button><button id="adCancel">취소</button></div></div>`
+        : `<label class="ad-drop" id="adDrop"><input type="file" id="shFile" accept=".json,.gz,application/json,application/gzip"><span><b>새 버전 파일</b>을 끌어다 놓거나 눌러서 고르세요</span></label>`}
+      <p class="hint">개발 담당에게 받은 파일(agentmap-bundle.json.gz)이에요. 배포하면 구성원은 다음 접속 때 자동으로 새 버전을 받아요.</p>
+      <div class="hd sep"><b>RESEND</b><span>지금 버전 다시 보내기</span></div><div class="ad-line"><p class="hint">구성원이 앱이 안 열린다고 할 때 눌러 보세요.</p><button id="adRedo"${m ? '' : ' disabled'}>모두에게 다시 보내기</button></div>`; }
+  else if (tab === 'key') h += `<div class="hd"><b>KEYS</b><span>팀 공용 인증키</span></div><p>관리자가 한 번 넣어 두면 모든 구성원이 함께 써요. 지금: <b>${A.keys ? '저장됨' : '아직 없음'}</b>${A.keys ? ` <span class="hint">${esc(when(A.keys.updated))}</span>` : ''}</p>
+      <ol class="ad-steps"><li><b>앱 열기</b> (오른쪽 위)</li><li>앱에서 <b>SAVE ▾ → 팀 계정…</b></li><li><b>인증키</b> 탭에 붙여 넣고 저장</li></ol>
+      <p class="hint">VWorld 키는 브이월드에 서비스 URL을 <code>${esc(location.hostname + '/' + (location.pathname.split('/').filter(Boolean)[0] || ''))}</code>(으)로 등록한 것이어야 해요. 공공데이터포털 키는 ‘일반 인증키(Decoding)’를 넣어요.</p>`;
+  else if (tab === 'trace') h += `<div class="hd"><b>TRACE</b><span>유출 추적</span></div><p class="hint">밖에서 발견된 앱 코드를 붙여 넣으면 누구에게 배포된 사본인지 찾아요. 일부만 있어도 돼요.</p><textarea id="shTrace" rows="5" placeholder="발견된 코드 붙여 넣기"></textarea><div class="row"><button class="pri" id="shTraceGo">찾기</button></div><div id="shTraceOut"></div>`;
+  else h += `<div class="hd"><b>HELP</b><span>이럴 땐 이렇게</span></div><div class="ad-faq">
+      <details><summary>새 직원이 들어왔어요</summary><p><b>구성원</b> 탭에서 이메일 추가 → <b>초대 복사</b> → 메신저나 메일로 보내기. 받은 사람은 링크로 들어와 그 이메일로 가입하면 돼요.</p></details>
+      <details><summary>퇴사자가 생겼어요</summary><p><b>구성원</b> 탭 → 관리 → <b>차단</b>(바로 사용 중지, 되돌릴 수 있음) 또는 <b>삭제</b>. 열어 둔 화면도 몇 분 안에 닫혀요.</p></details>
+      <details><summary>“아직 구성원이 아니에요”라고 나온대요</summary><p>등록한 이메일과 가입한 이메일이 글자 하나까지 같은지 확인해 주세요. 다르면 맞는 이메일을 새로 추가하면 돼요.</p></details>
+      <details><summary>인증 메일이 안 온대요 · 비밀번호를 잊었대요</summary><p>스팸함을 먼저 확인하고, 로그인 화면의 <b>메일 다시 받기</b>·<b>비밀번호를 잊었어요</b>를 누르게 해 주세요. 관리자가 대신 할 일은 없어요.</p></details>
+      <details><summary>앱이 안 열린대요</summary><p><b>구성원</b> 탭에서 그 사람 줄에 <b>앱 미전달</b>이 보이면 <b>앱 보내기</b>, 아니면 <b>앱 버전</b> 탭의 <b>모두에게 다시 보내기</b>.</p></details>
+      <details><summary>지도나 필지 정보가 안 나온대요</summary><p>여러 사람이 동시에 그렇다면 인증키 문제일 가능성이 커요. <b>인증키</b> 탭 안내대로 다시 저장해 주세요.</p></details>
+      <details><summary>관리자를 바꾸거나 늘리고 싶어요</summary><p><b>구성원</b> 탭 → 관리 → <b>관리자로 바꾸기</b>. 마지막 관리자는 내리거나 지울 수 없어요.</p></details>
+      <details><summary>기능을 고치거나 추가하고 싶어요</summary><p>앱 자체를 바꾸는 일은 개발 담당이 새 버전 파일을 만들어야 해요. 받은 파일은 <b>앱 버전</b> 탭에서 올려요. (만드는 법: 비공개 저장소 docs/DEPLOY.md)</p></details></div>`;
   return h + '</section>'; }
-function wireAdmin() { const on = (id, fn) => { const n = $(id); if (n) n.onclick = fn; }, all = (sel, fn) => document.querySelectorAll('#shBox ' + sel).forEach((b) => { b.onclick = () => fn(b); });
+function wireAdmin() { document.onclick = (e) => document.querySelectorAll('.more[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; });
+  const on = (id, fn) => { const n = $(id); if (n) n.onclick = fn; }, all = (sel, fn) => document.querySelectorAll('#shBox ' + sel).forEach((b) => { b.onclick = () => fn(b); });
   const arm = (b, word, fn) => { if (b.dataset.arm !== '1') { const t = b.textContent; b.dataset.arm = '1'; b.textContent = word; b.classList.add('warn'); setTimeout(() => { if (b.isConnected) { b.dataset.arm = ''; b.textContent = t; b.classList.remove('warn'); } }, 4000); return; } fn(); };
   const copy = async (text, done) => { try { await navigator.clipboard.writeText(text); okNote = done; note = ''; } catch (e) { okNote = ''; note = '복사하지 못했어요. 아래 내용을 직접 복사해 주세요:\n' + text; } render(true); };
   all('[data-tab]', (b) => { tab = b.dataset.tab; note = ''; okNote = ''; render(true); });
@@ -142,19 +143,23 @@ function wireAdmin() { const on = (id, fn) => { const n = $(id); if (n) n.onclic
 const readBundleFile = async (f) => { if (/\.gz$/i.test(f.name) || f.type === 'application/gzip') return await new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).text(); return await f.text(); };   // .json 또는 .json.gz(압축) 모두 받음
 
 // ---------- 화면
+const hd = (en, ko) => `<div class="hd"><b>${en}</b><span>${ko}</span></div>`;
+function top(showGo) { const r = $('shRight'); if (!r) return; r.innerHTML = user ? `<span class="who">${esc(user.email)}${active() ? (admin() ? ' · 관리자' : ' · 구성원') : ''}</span>${showGo ? '<button class="tb pri" id="shGo">앱 열기</button>' : ''}<button class="tb" id="shOut">로그아웃</button>` : ''; }
 function render(stay) { if (launched) return; const box = $('shBox'); if (!box) return; const c = cfg(); let h = '';
   const tail = `${note ? `<p class="sh-note">${esc(note)}</p>` : ''}${busy ? `<p class="sh-busy">${esc(busy)}…</p>` : ''}`;
-  if (!c) h = `<h2>팀에 연결하기</h2><p>관리자에게 받은 <b>팀 연결 코드</b>(AM1.으로 시작)를 붙여 넣으세요.</p><textarea id="shCfg" rows="5" placeholder="AM1.… (팀을 처음 만드는 관리자는 firebaseConfig = { … } 조각)"></textarea><div class="row"><button class="pri" id="shCfgOk">연결</button></div><p class="hint">이 정보는 이 브라우저에만 저장돼요.</p>${tail}`;
-  else if (!F) h = `<p class="sh-busy">연결하는 중…</p>${tail}`;
-  else if (!user) h = `<h2>로그인</h2><label>이메일<input type="email" id="shEm" autocomplete="username"></label><label>비밀번호<input type="password" id="shPw" autocomplete="current-password"></label>
-      <div class="row"><button class="pri" id="shIn">로그인</button><button id="shUp">처음이에요 (가입)</button><button id="shRs">비밀번호 재설정 메일</button></div><p class="hint">관리자가 구성원으로 등록한 이메일만 쓸 수 있어요. 가입하면 이메일로 인증 링크가 가요.</p>${tail}<p class="foot"><button class="lnk" id="shUnlink">다른 팀에 연결 (연결 정보 지우기)</button></p>`;
-  else if (!user.emailVerified) h = `<h2>이메일 인증</h2><p><b>${esc(user.email)}</b>로 인증 메일을 보냈어요. 메일의 링크를 누른 뒤 아래 버튼을 눌러 주세요. 메일이 안 보이면 스팸함도 확인해 주세요.</p><div class="row"><button class="pri" id="shChk">인증했어요</button><button id="shResend">인증 메일 다시 보내기</button><button id="shOut">로그아웃</button></div>${tail}`;
-  else if (!active()) h = `<h2>${me && me.status === 'blocked' ? '차단된 계정이에요' : '아직 구성원이 아니에요'}</h2><p><b>${esc(user.email)}</b> ${me && me.status === 'blocked' ? '계정은 관리자가 사용을 중지했어요.' : '은(는) 구성원 목록에 없어요. 관리자에게 이 이메일을 등록해 달라고 요청해 주세요.'}</p><div class="row"><button id="shChk">다시 확인</button><button id="shOut">로그아웃</button></div>${tail}`;
-  else if (!stay && !adminView && !busy && !note) { start(); return; }
-  else if (admin() && adminView) { box.parentNode.classList.add('wide'); if (!A && !busy && !loadingA) (loadingA = true, loadAdmin()).then(() => { loadingA = false; render(true); }).catch((e) => { note = '관리자 자료를 불러오지 못했어요: ' + msg(e); loadingA = false; A = { meta: null, rows: [], codes: {}, keys: null }; render(true); }); box.innerHTML = adminHtml(tail); wire(); wireAdmin(); return; }
-  else h = `<p><b>${esc(user.email)}</b> · ${admin() ? '관리자' : '구성원'}</p>${tail}<div class="row">${busy ? '' : '<button class="pri" id="shGo">앱 열기</button>'}${admin() && !busy ? '<button id="shAdmin">관리자 화면</button>' : ''}<button id="shOut">로그아웃</button></div>`;
   box.parentNode.classList.remove('wide');
-  box.innerHTML = h; wire(); }
+  if (!c) h = `<div class="card sh-card">${hd('CONNECT', '팀 연결')}<p>관리자에게 받은 <b>초대 링크</b>로 들어오면 이 단계는 건너뛰어요. 코드만 받았다면 아래에 붙여 넣으세요.</p><textarea id="shCfg" rows="4" placeholder="AM1.…"></textarea><button class="pri wide" id="shCfgOk">연결</button>${tail}</div>`;
+  else if (!F) h = `<div class="card sh-card"><p class="sh-busy">연결하는 중…</p>${tail}</div>`;
+  else if (!user) h = `<div class="card sh-card">${hd(mode === 'up' ? 'SIGN UP' : 'LOGIN', mode === 'up' ? '처음 가입' : '로그인')}<div class="seg two"><button data-mode="in"${mode === 'in' ? ' class="on"' : ''}>로그인</button><button data-mode="up"${mode === 'up' ? ' class="on"' : ''}>처음이에요</button></div>
+      <label>이메일<input type="email" id="shEm" autocomplete="username" placeholder="name@company.com"></label><label>비밀번호<input type="password" id="shPw" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" placeholder="${mode === 'up' ? '6자 이상' : ''}"></label>
+      ${mode === 'up' ? '<p class="hint">관리자가 등록해 준 이메일로 가입하세요. 가입하면 그 주소로 인증 메일이 가요.</p><button class="pri wide" id="shUp">가입하고 인증 메일 받기</button>' : '<button class="pri wide" id="shIn">로그인</button>'}${tail}
+      ${mode === 'in' ? '<p class="links"><button class="lnk" id="shRs">비밀번호를 잊었어요</button></p>' : ''}</div><p class="under"><button class="lnk" id="shUnlink">다른 팀으로 바꾸기</button></p>`;
+  else if (!user.emailVerified) h = `<div class="card sh-card">${hd('VERIFY', '이메일 인증')}<p><b>${esc(user.email)}</b>(으)로 인증 메일을 보냈어요.</p><ol class="ad-steps"><li>메일함에서 인증 메일 열기 <span class="hint">(안 보이면 스팸함)</span></li><li>메일 안의 링크 누르기</li><li>여기로 돌아와 아래 버튼 누르기</li></ol><button class="pri wide" id="shChk">인증을 마쳤어요</button>${tail}<p class="links"><button class="lnk" id="shResend">메일 다시 받기</button></p></div>`;
+  else if (!active()) h = `<div class="card sh-card">${hd('ACCESS', '사용 권한')}<p><b>${esc(user.email)}</b></p><p>${me && me.status === 'blocked' ? '관리자가 이 계정의 사용을 중지했어요. 관리자에게 문의해 주세요.' : '아직 구성원으로 등록되지 않은 이메일이에요. 관리자에게 이 이메일을 등록해 달라고 요청해 주세요.'}</p><button class="pri wide" id="shChk">다시 확인</button>${tail}</div>`;
+  else if (!stay && !adminView && !busy && !note) { top(false); start(); return; }
+  else if (admin() && adminView) { box.parentNode.classList.add('wide'); if (!A && !busy && !loadingA) (loadingA = true, loadAdmin()).then(() => { loadingA = false; render(true); }).catch((e) => { note = '관리자 자료를 불러오지 못했어요: ' + msg(e); loadingA = false; A = { meta: null, rows: [], codes: {}, keys: null }; render(true); }); box.innerHTML = adminHtml(tail); top(true); wire(); wireAdmin(); return; }
+  else h = `<div class="card sh-card">${hd('AGENT.MAP', admin() ? '관리자' : '구성원')}${tail}${busy ? '' : `<button class="pri wide" id="shGo">앱 열기</button>${admin() ? '<p class="links"><button class="lnk" id="shAdmin">관리자 화면</button></p>' : ''}`}</div>`;
+  box.innerHTML = h; top(false); wire(); }
 function wire() { const on = (id, fn) => { const n = $(id); if (n) n.onclick = fn; }, v = (id) => val(id);
   on('shCfgOk', () => { const c = parseConfig(v('shCfg')); if (!c) { note = '연결 정보를 읽지 못했어요. 팀 연결 코드를 그대로 붙여 넣어 주세요.'; render(); return; } ls.set('am.fb', JSON.stringify(c)); note = ''; render(); fb().then(() => render()).catch((e) => { note = '연결하지 못했어요: ' + msg(e); render(); }); });
   on('shUnlink', () => { ls.set('am.fb', ''); location.reload(); });
@@ -162,10 +167,13 @@ function wire() { const on = (id, fn) => { const n = $(id); if (n) n.onclick = f
   on('shUp', () => run('가입하는 중', async () => { const c = await F.auth.createUserWithEmailAndPassword(F.au, v('shEm'), val('shPw', true)); await F.auth.sendEmailVerification(c.user); }));
   on('shRs', () => run('메일 보내는 중', async () => { if (!v('shEm')) throw new Error('이메일을 먼저 적어 주세요.'); await F.auth.sendPasswordResetEmail(F.au, v('shEm')); note = '가입된 이메일이라면 비밀번호 재설정 메일이 갔어요.'; }));
   on('shResend', () => run('메일 보내는 중', async () => { await F.auth.sendEmailVerification(user); note = '인증 메일을 다시 보냈어요.'; }));
-  on('shChk', () => run('확인하는 중', async () => { await user.reload(); await user.getIdToken(true); user = F.au.currentUser; if (user.emailVerified) { await loadMe(); if (!active()) note = '아직 구성원으로 등록되지 않았어요.'; } else note = '아직 인증되지 않았어요. 메일의 링크를 눌러 주세요.'; }));
+  on('shChk', () => run('확인하는 중', async () => { await user.reload(); await user.getIdToken(true); user = F.au.currentUser; if (user.emailVerified) { await loadMe(); if (!active()) note = '아직 구성원으로 등록되지 않았어요.'; } else note = '아직 인증이 확인되지 않았어요. 메일의 링크를 누른 뒤 다시 눌러 주세요.'; }));
   on('shOut', () => run('로그아웃하는 중', () => F.auth.signOut(F.au)));
   on('shGo', () => { note = ''; okNote = ''; adminView = false; start(); });
-  on('shAdmin', () => { adminView = true; note = ''; render(true); }); }
+  on('shAdmin', () => { adminView = true; note = ''; render(true); });
+  document.querySelectorAll('#shBox [data-mode]').forEach((b) => { b.onclick = () => { const em = ($('shEm') || {}).value || ''; mode = b.dataset.mode; note = ''; render(); if ($('shEm')) { $('shEm').value = em; ($(em ? 'shPw' : 'shEm')).focus(); } }; });
+  ['shEm', 'shPw'].forEach((id) => { const n = $(id); if (n) n.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); const go = $('shIn') || $('shUp'); if (go) go.click(); } }; });
+  const cf = $('shCfg'); if (cf) cf.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('shCfgOk').click(); } }; }
 
 window.__shell = { launch, loadAdmin, inviteText, get A() { return A; }, stamp, markOf, parseConfig, chunks, pack, unpack, upload, distribute, fetchBundle, trace, set user(v) { user = v; }, set me(v) { me = v; }, set F(v) { F = v; }, get state() { return { cfg: !!cfg(), user: user && user.email, verified: !!(user && user.emailVerified), active: active(), admin: admin(), launched }; } };
 if (window.__shellDev) return;
