@@ -56,12 +56,12 @@ async function getParts(ref, n) { const a = await Promise.all(Array.from({ lengt
 async function upload(bundle, onStep) { const metaRef = F.fs.doc(F.db, 'admin', 'meta'), old = (await F.fs.getDoc(metaRef)).data() || {};
   const secret = old.secret || Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join(''), vn = old.vn || Array.from(crypto.getRandomValues(new Uint8Array(2)), (b) => b.toString(16).padStart(2, '0')).join('');
   onStep && onStep('원본 저장'); await putParts(F.fs.doc(F.db, 'admin', 'base'), JSON.stringify(bundle), { v: bundle.v });
-  await F.fs.setDoc(metaRef, { secret, vn, slots: bundle.slots || 0, v: bundle.v, built: bundle.built || '', updated: Date.now(), by: myId() });
+  await F.fs.setDoc(metaRef, { secret, vn, tks: bundle.tks || old.tks || '', slots: bundle.slots || 0, v: bundle.v, built: bundle.built || '', updated: Date.now(), by: myId() });
   const mem = (await F.fs.getDocs(F.fs.collection(F.db, 'members'))).docs.filter((d) => d.data().status === 'active').map((d) => d.id);
   await distribute(mem, onStep, bundle); return mem.length; }
 async function distribute(emails, onStep, bundle) { const meta = (await F.fs.getDoc(F.fs.doc(F.db, 'admin', 'meta'))).data(); if (!meta) return 0;
   if (!bundle) { const b = (await F.fs.getDoc(F.fs.doc(F.db, 'admin', 'base'))).data(); if (!b) return 0; bundle = JSON.parse(await getParts(F.fs.doc(F.db, 'admin', 'base'), b.n)); }
-  let k = 0; for (const em of emails) { onStep && onStep(`${em} (${++k}/${emails.length})`); const copy = Object.assign({}, bundle, { js: await stamp(bundle.js, em, meta) }); await putParts(F.fs.doc(F.db, 'code', em), JSON.stringify(copy), { v: bundle.v }); }
+  let k = 0; for (const em of emails) { onStep && onStep(`${em} (${++k}/${emails.length})`); const copy = Object.assign({}, bundle, { js: await stamp(bundle.js, em, meta) }); delete copy.tks; await putParts(F.fs.doc(F.db, 'code', em), JSON.stringify(copy), { v: bundle.v }); }
   return emails.length; }
 
 // ---------- 앱 받기(버전이 같으면 이 브라우저에 받아 둔 것을 씀) → 실행
@@ -80,10 +80,18 @@ async function start() { if (starting || launched) return; starting = true; busy
 const when = (t) => { if (!t) return ''; const d = new Date(t), z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}.${z(d.getMonth() + 1)}.${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; };
 const siteUrl = () => location.origin + location.pathname;
 const inviteText = (em) => `[Agent.Map 초대]\n1) 아래 주소로 접속하세요 (PC 크롬 권장)\n${siteUrl()}#join=${encodeURIComponent(teamCode())}\n2) '처음이에요 (가입)'을 누르고 ${em ? em : '등록된 회사 이메일'}(으)로 가입하세요.\n3) 메일로 온 인증 링크를 누른 뒤 '인증했어요'를 누르면 바로 쓸 수 있어요.\n※ 인증 메일이 안 보이면 스팸함을 확인해 주세요.`;
+// 인증키: AES-GCM으로 암호화해 team/keys 에 저장(앱이 푸는 방식과 같음). 값은 화면에 다시 보여 주지 않음
+const toB = (u) => btoa(String.fromCharCode.apply(null, u)), fromB = (x) => Uint8Array.from(atob(x), (c) => c.charCodeAt(0));
+async function tkKey() { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(A.meta.tks + '|' + (cfg().projectId || ''))); return crypto.subtle.importKey('raw', h, 'AES-GCM', false, ['encrypt', 'decrypt']); }
+async function seal(obj) { const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await tkKey(), new TextEncoder().encode(JSON.stringify(obj)))); return { iv: toB(iv), d: toB(ct) }; }
+async function unseal(doc) { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB(doc.iv) }, await tkKey(), fromB(doc.d)))); }
+let kcur = null;   // 지금 저장된 키(바꾸지 않는 칸을 그대로 두려고 메모리에만 둠)
+const siteDomain = () => location.hostname + '/' + (location.pathname.split('/').filter(Boolean)[0] || '');
 async function loadAdmin() { const fs = F.fs, [meta, mem, keys] = await Promise.all([fs.getDoc(fs.doc(F.db, 'admin', 'meta')), fs.getDocs(fs.collection(F.db, 'members')), fs.getDoc(fs.doc(F.db, 'team', 'keys')).catch(() => null)]);
   const rows = mem.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.role === 'admin' ? 0 : 1) - (b.role === 'admin' ? 0 : 1) || a.id.localeCompare(b.id)), codes = {};
   await Promise.all(rows.map(async (r) => { try { const d = await fs.getDoc(fs.doc(F.db, 'code', r.id)); codes[r.id] = d.exists() ? (d.data().v || '?') : ''; } catch (e) { codes[r.id] = ''; } }));
-  A = { meta: meta.exists() ? meta.data() : null, rows, codes, keys: keys && keys.exists() ? keys.data() : null }; }
+  A = { meta: meta.exists() ? meta.data() : null, rows, codes, keys: keys && keys.exists() ? keys.data() : null }; kcur = null;
+  if (A.keys && A.meta && A.meta.tks) { try { kcur = await unseal(A.keys); } catch (e) { kcur = null; } } }
 // 관리자 동작 하나를 실행하고 화면 자료를 다시 불러옴
 const act = (label, fn) => run(label, async () => { okNote = ''; await fn(); await loadAdmin(); }, true);
 async function removeMember(em) { try { const ref = F.fs.doc(F.db, 'code', em), head = (await F.fs.getDoc(ref)).data(); if (head && head.n) for (let i = 0; i < head.n; i++) await F.fs.deleteDoc(F.fs.doc(ref, 'parts', String(i))); await F.fs.deleteDoc(ref); } catch (e) {}
@@ -93,7 +101,7 @@ function adminHtml(tail) { const T = [['mem', '구성원'], ['ver', '앱 버전'
   let h = `<div class="hd xl"><b>ADMIN</b><span>관리자 화면</span></div>`;
   if (!A) return h + `<div class="card"><p class="sh-busy">불러오는 중…</p>${tail}</div>`;
   const m = A.meta, act_ = A.rows.filter((r) => r.status === 'active'), adm = act_.filter((r) => r.role === 'admin').length, blk = A.rows.length - act_.length, lack = m ? act_.filter((r) => A.codes[r.id] !== m.v).length : 0;
-  h += `<div class="ad-stat"><div class="card"><span>APP</span><b>${m ? 'v' + esc(m.v) : '없음'}</b><i>${m ? esc(when(m.updated)) + ' 배포' : '아직 올린 앱이 없어요'}</i></div><div class="card"><span>MEMBERS</span><b>${act_.length}명</b><i>관리자 ${adm}명${blk ? ' · 차단 ' + blk : ''}${lack ? ' · 앱 미전달 ' + lack : ''}</i></div><div class="card"><span>KEYS</span><b>${A.keys ? '저장됨' : '없음'}</b><i>${A.keys ? esc(when(A.keys.updated)) + ' 저장' : '인증키 탭에서 안내'}</i></div></div>`;
+  h += `<div class="ad-stat"><div class="card"><span>APP</span><b>${m ? 'v' + esc(m.v) : '없음'}</b><i>${m ? esc(when(m.updated)) + ' 배포' : '아직 올린 앱이 없어요'}</i></div><div class="card"><span>MEMBERS</span><b>${act_.length}명</b><i>관리자 ${adm}명${blk ? ' · 차단 ' + blk : ''}${lack ? ' · 앱 미전달 ' + lack : ''}</i></div><div class="card"><span>KEYS</span><b>${kcur ? ['key', 'dkey', 'mly'].filter((k) => kcur[k]).length + '개 저장' : A.keys ? '저장됨' : '없음'}</b><i>${A.keys ? esc(when(A.keys.updated)) + ' 저장' : '인증키 탭에서 넣어 주세요'}</i></div></div>`;
   h += `<div class="seg tabs">${T.map(([k, n]) => `<button data-tab="${k}"${tab === k ? ' class="on"' : ''}>${n}</button>`).join('')}</div>${okNote ? `<p class="ad-ok">${esc(okNote)}</p>` : ''}${tail}<section class="card ad-sec${busy ? ' wait' : ''}">`;
   if (tab === 'mem') { h += `<div class="ad-add"><input type="email" id="adNew" placeholder="새 구성원의 이메일"><select id="adRole"><option value="member">구성원</option><option value="admin">관리자</option></select><button class="pri" id="adAdd">추가</button></div>
       <p class="hint">등록한 이메일만 가입할 수 있어요. 추가한 뒤 <b>초대 복사</b>로 안내문을 보내 주세요.</p>
@@ -106,9 +114,14 @@ function adminHtml(tail) { const T = [['mem', '구성원'], ['ver', '앱 버전'
         : `<label class="ad-drop" id="adDrop"><input type="file" id="shFile" accept=".json,.gz,application/json,application/gzip"><span><b>새 버전 파일</b>을 끌어다 놓거나 눌러서 고르세요</span></label>`}
       <p class="hint">개발 담당에게 받은 파일(agentmap-bundle.json.gz)이에요. 배포하면 구성원은 다음 접속 때 자동으로 새 버전을 받아요.</p>
       <div class="hd sep"><b>RESEND</b><span>지금 버전 다시 보내기</span></div><div class="ad-line"><p class="hint">구성원이 앱이 안 열린다고 할 때 눌러 보세요.</p><button id="adRedo"${m ? '' : ' disabled'}>모두에게 다시 보내기</button></div>`; }
-  else if (tab === 'key') h += `<div class="hd"><b>KEYS</b><span>팀 공용 인증키</span></div><p>관리자가 한 번 넣어 두면 모든 구성원이 함께 써요. 지금: <b>${A.keys ? '저장됨' : '아직 없음'}</b>${A.keys ? ` <span class="hint">${esc(when(A.keys.updated))}</span>` : ''}</p>
-      <ol class="ad-steps"><li><b>앱 열기</b> (오른쪽 위)</li><li>앱에서 <b>SAVE ▾ → 팀 계정…</b></li><li><b>인증키</b> 탭에 붙여 넣고 저장</li></ol>
-      <p class="hint">VWorld 키는 브이월드에 서비스 URL을 <code>${esc(location.hostname + '/' + (location.pathname.split('/').filter(Boolean)[0] || ''))}</code>(으)로 등록한 것이어야 해요. 공공데이터포털 키는 ‘일반 인증키(Decoding)’를 넣어요.</p>`;
+  else if (tab === 'key') { const st = (k) => kcur && kcur[k] ? '<em class="on">저장됨</em>' : '<em>없음</em>', ph = (k, t) => kcur && kcur[k] ? '바꿀 때만 새 키 입력' : t;
+    h += `<div class="hd"><b>KEYS</b><span>인증키</span></div><p class="hint">여기에 한 번 넣어 두면 모든 구성원이 자동으로 써요. 구성원 화면에는 키도, 키 관리 메뉴도 나오지 않아요.</p>
+      ${A.meta && A.meta.tks ? `<div class="ad-keys"><label><span>VWorld 인증키 ${st('key')}</span><input type="password" id="adK1" autocomplete="off" placeholder="${ph('key', '키 붙여 넣기')}"></label>
+        <label><span>공공데이터포털 인증키 ${st('dkey')}</span><input type="password" id="adK2" autocomplete="off" placeholder="${ph('dkey', '일반 인증키 붙여 넣기 (Encoding·Decoding 아무거나)')}"></label>
+        <label><span>Mapillary 토큰 <i>거리 사진 · 선택</i> ${st('mly')}</span><input type="password" id="adK3" autocomplete="off" placeholder="${ph('mly', 'MLY|로 시작')}"></label></div>
+        <div class="row"><button class="pri" id="adKSave">저장</button>${A.keys ? '<button id="adKDel">모두 지우기</button>' : ''}</div>
+        <p class="hint">비워 둔 칸은 지금 저장된 값을 그대로 둬요. 저장한 키는 암호화되고 이 화면에도 다시 표시되지 않아요.<br>VWorld 키는 브이월드에 서비스 URL을 <code>${esc(siteDomain())}</code>(으)로 등록한 것이어야 해요.</p>`
+        : '<p class="sh-note">앱 버전 탭에서 최신 버전 파일을 한 번 올리면 여기서 키를 넣을 수 있어요.</p>'}`; }
   else if (tab === 'trace') h += `<div class="hd"><b>TRACE</b><span>유출 추적</span></div><p class="hint">밖에서 발견된 앱 코드를 붙여 넣으면 누구에게 배포된 사본인지 찾아요. 일부만 있어도 돼요.</p><textarea id="shTrace" rows="5" placeholder="발견된 코드 붙여 넣기"></textarea><div class="row"><button class="pri" id="shTraceGo">찾기</button></div><div id="shTraceOut"></div>`;
   else h += `<div class="hd"><b>HELP</b><span>이럴 땐 이렇게</span></div><div class="ad-faq">
       <details><summary>새 직원이 들어왔어요</summary><p><b>구성원</b> 탭에서 이메일 추가 → <b>초대 복사</b> → 메신저나 메일로 보내기. 받은 사람은 링크로 들어와 그 이메일로 가입하면 돼요.</p></details>
@@ -116,7 +129,7 @@ function adminHtml(tail) { const T = [['mem', '구성원'], ['ver', '앱 버전'
       <details><summary>“아직 구성원이 아니에요”라고 나온대요</summary><p>등록한 이메일과 가입한 이메일이 글자 하나까지 같은지 확인해 주세요. 다르면 맞는 이메일을 새로 추가하면 돼요.</p></details>
       <details><summary>인증 메일이 안 온대요 · 비밀번호를 잊었대요</summary><p>스팸함을 먼저 확인하고, 로그인 화면의 <b>메일 다시 받기</b>·<b>비밀번호를 잊었어요</b>를 누르게 해 주세요. 관리자가 대신 할 일은 없어요.</p></details>
       <details><summary>앱이 안 열린대요</summary><p><b>구성원</b> 탭에서 그 사람 줄에 <b>앱 미전달</b>이 보이면 <b>앱 보내기</b>, 아니면 <b>앱 버전</b> 탭의 <b>모두에게 다시 보내기</b>.</p></details>
-      <details><summary>지도나 필지 정보가 안 나온대요</summary><p>여러 사람이 동시에 그렇다면 인증키 문제일 가능성이 커요. <b>인증키</b> 탭 안내대로 다시 저장해 주세요.</p></details>
+      <details><summary>지도나 필지 정보가 안 나온대요</summary><p>여러 사람이 동시에 그렇다면 인증키 문제일 가능성이 커요. <b>인증키</b> 탭에서 키를 다시 저장해 주세요.</p></details>
       <details><summary>관리자를 바꾸거나 늘리고 싶어요</summary><p><b>구성원</b> 탭 → 관리 → <b>관리자로 바꾸기</b>. 마지막 관리자는 내리거나 지울 수 없어요.</p></details>
       <details><summary>기능을 고치거나 추가하고 싶어요</summary><p>앱 자체를 바꾸는 일은 개발 담당이 새 버전 파일을 만들어야 해요. 받은 파일은 <b>앱 버전</b> 탭에서 올려요. (만드는 법: 비공개 저장소 docs/DEPLOY.md)</p></details></div>`;
   return h + '</section>'; }
@@ -135,6 +148,11 @@ function wireAdmin() { document.onclick = (e) => document.querySelectorAll('.mor
   const take = (f) => { if (!f) return; busy = '파일을 확인하는 중'; note = ''; okNote = ''; render(true); readBundleFile(f).then((t) => { let b; try { b = JSON.parse(t); } catch (e) { b = null; } busy = ''; if (!b || !b.js || !b.html || !b.css || !b.v) note = '새 버전 파일이 아니에요. 개발 담당에게 받은 agentmap-bundle.json.gz(또는 .json) 파일인지 확인해 주세요.'; else pend = b; render(true); }).catch(() => { busy = ''; note = '파일을 읽지 못했어요. 파일이 깨졌을 수 있으니 다시 받아 주세요.'; render(true); }); };
   const fi = $('shFile'), dz = $('adDrop'); if (fi) fi.onchange = () => take(fi.files[0]);
   if (dz) { dz.ondragover = (e) => { e.preventDefault(); dz.classList.add('over'); }; dz.ondragleave = () => dz.classList.remove('over'); dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove('over'); take(e.dataTransfer.files[0]); }; }
+  const cl = (x) => x.trim().replace(/^["']|["']$/g, '');
+  on('adKSave', () => act('저장하는 중', async () => { const cur = kcur || {}; let dk = cl(val('adK2')); if (/%[0-9A-Fa-f]{2}/.test(dk)) { try { dk = decodeURIComponent(dk); } catch (e) {} }
+    const k = { key: cl(val('adK1')) || cur.key || '', domain: siteDomain(), dkey: dk || cur.dkey || '', mly: cl(val('adK3')) || cur.mly || '' }; if (!cl(val('adK1')) && !dk && !cl(val('adK3'))) throw new Error('넣거나 바꿀 키를 하나 이상 적어 주세요.');
+    await F.fs.setDoc(F.fs.doc(F.db, 'team', 'keys'), Object.assign(await seal(k), { updated: Date.now(), by: myId() })); okNote = '인증키를 저장했어요. 구성원은 다음에 접속할 때부터 적용돼요.'; }));
+  on('adKDel', () => arm($('adKDel'), '정말 모두 지우기', () => act('지우는 중', async () => { await F.fs.deleteDoc(F.fs.doc(F.db, 'team', 'keys')); okNote = '인증키를 모두 지웠어요.'; })));
   on('adCancel', () => { pend = null; render(true); });
   const prog = (s) => { busy = '배포하는 중 · ' + s; const el = document.querySelector('.sh-busy'); if (el) el.textContent = busy + '… (창을 닫지 마세요)'; };
   on('adDeploy', () => { const b = pend; act('배포하는 중', async () => { const n = await upload(b, prog); pend = null; okNote = `v${b.v}을(를) 구성원 ${n}명에게 배포했어요. 구성원은 다음에 접속할 때 새 버전을 받습니다.`; }); });
