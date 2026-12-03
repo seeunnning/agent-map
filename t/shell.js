@@ -149,7 +149,8 @@ function adminHtml(tail) { const T = [['mem', '구성원'], ['ver', '앱 버전'
     h += `<div class="hd"><b>KEYS</b><span>인증키</span></div><p class="hint">여기에 한 번 넣어 두면 모든 구성원이 자동으로 써요. 구성원 화면에는 키도, 키 관리 메뉴도 나오지 않아요.</p>
       ${A.meta && A.meta.tks ? `<div class="ad-keys"><label><span>VWorld 인증키 ${st('key')}</span><input type="password" id="adK1" autocomplete="off" placeholder="${ph('key', '키 붙여 넣기')}"></label>
         <label><span>공공데이터포털 인증키 ${st('dkey')}</span><input type="password" id="adK2" autocomplete="off" placeholder="${ph('dkey', '일반 인증키 붙여 넣기 (Encoding·Decoding 아무거나)')}"></label>
-        <label><span>Mapillary 토큰 <i>거리 사진 · 선택</i> ${st('mly')}</span><input type="password" id="adK3" autocomplete="off" placeholder="${ph('mly', 'MLY|로 시작')}"></label></div>
+        <label><span>Mapillary 토큰 <i>거리 사진 · 선택</i> ${st('mly')}</span><input type="password" id="adK3" autocomplete="off" placeholder="${ph('mly', 'MLY|로 시작')}"></label>
+        <label><span>카카오 JavaScript 키 <i>로드뷰 · 선택</i> ${st('kko')}</span><input type="password" id="adK4" autocomplete="off" placeholder="${ph('kko', '카카오디벨로퍼스 앱의 JavaScript 키')}"></label></div>
         <div class="row"><button class="pri" id="adKSave">저장</button>${A.keys ? '<button id="adKDel">모두 지우기</button>' : ''}</div>
         <p class="hint" style="margin-top:16px">비워 둔 칸은 지금 저장된 값을 그대로 둬요. 저장한 키는 암호화되고 이 화면에도 다시 표시되지 않아요.</p>`
         : '<p class="sh-note">앱 버전 탭에서 최신 버전 파일을 한 번 올리면 여기서 키를 넣을 수 있어요.</p>'}`; }
@@ -194,7 +195,7 @@ function wireAdmin() { document.onclick = (e) => document.querySelectorAll('.mor
   const te = $('adTeamName'); if (te) te.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('adTeamSave').click(); } if (e.key === 'Escape') $('adTeamCancel').click(); };
   const cl = (x) => x.trim().replace(/^["']|["']$/g, '');
   on('adKSave', () => act('저장하는 중', async () => { const cur = kcur || {}; let dk = cl(val('adK2')); if (/%[0-9A-Fa-f]{2}/.test(dk)) { try { dk = decodeURIComponent(dk); } catch (e) {} }
-    const k = { key: cl(val('adK1')) || cur.key || '', domain: siteDomain(), dkey: dk || cur.dkey || '', mly: cl(val('adK3')) || cur.mly || '' }; if (!cl(val('adK1')) && !dk && !cl(val('adK3'))) throw new Error('넣거나 바꿀 키를 하나 이상 적어 주세요.');
+    const k = { key: cl(val('adK1')) || cur.key || '', domain: siteDomain(), dkey: dk || cur.dkey || '', mly: cl(val('adK3')) || cur.mly || '', kko: cl(val('adK4')) || cur.kko || '' }; if (!cl(val('adK1')) && !dk && !cl(val('adK3')) && !cl(val('adK4'))) throw new Error('넣거나 바꿀 키를 하나 이상 적어 주세요.');
     await F.fs.setDoc(F.fs.doc(F.db, 'team', 'keys'), Object.assign(await seal(k), { updated: Date.now(), by: myId() })); okNote = '인증키를 저장했어요. 구성원은 다음에 접속할 때부터 적용돼요.'; }));
   on('adKDel', () => arm($('adKDel'), '정말 모두 지우기', () => act('지우는 중', async () => { await F.fs.deleteDoc(F.fs.doc(F.db, 'team', 'keys')); okNote = '인증키를 모두 지웠어요.'; })));
   on('adCancel', () => { pend = null; render(true); });
