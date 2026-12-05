@@ -147,7 +147,9 @@ function adminHtml(tail) { const T = [['mem', '구성원'], ['ver', '앱 버전'
       <div class="hd sep"><b>RESEND</b><span>지금 버전 다시 보내기</span></div><div class="ad-line"><p class="hint">구성원이 앱이 안 열린다고 할 때 눌러 보세요.</p><button id="adRedo"${m ? '' : ' disabled'}>모두에게 다시 보내기</button></div>`; }
   else if (tab === 'key') { const st = (k) => kcur && kcur[k] ? '<em class="on">저장됨</em>' : '<em>없음</em>', ph = (k, t) => kcur && kcur[k] ? '바꿀 때만 새 키 입력' : t;
     h += `<div class="hd"><b>KEYS</b><span>인증키</span></div><p class="hint">여기에 한 번 넣어 두면 모든 구성원이 자동으로 써요. 구성원 화면에는 키도, 키 관리 메뉴도 나오지 않아요.</p>
-      ${A.meta && A.meta.tks ? `<div class="ad-keys"><label><span>VWorld 인증키 ${st('key')}</span><input type="password" id="adK1" autocomplete="off" placeholder="${ph('key', '키 붙여 넣기')}"></label>
+      ${A.meta && A.meta.tks ? `<div class="ad-keys"><label><span>VWorld 인증키 <i>GitHub Pages(seeunnning.github.io)용</i> ${st('key')}</span><input type="password" id="adK1" autocomplete="off" placeholder="${ph('key', '키 붙여 넣기')}"></label>
+        <label><span>위 키에 등록한 서비스 URL <i>VWorld 인증키 관리 화면의 '서비스URL'과 같게</i></span><select id="adKdom">${['seeunnning.github.io/agent-map', 'seeunnning.github.io'].map((d) => `<option value="${d}"${((kcur && kcur.kdom) || 'seeunnning.github.io/agent-map') === d ? ' selected' : ''}>${d}</option>`).join('')}</select></label>
+        <label><span>VWorld 인증키 <i>AI Studio(agentmap.ai.studio)용</i> ${st('keyAis')}</span><input type="password" id="adK5" autocomplete="off" placeholder="${ph('keyAis', '키 붙여 넣기')}"></label>
         <label><span>공공데이터포털 인증키 ${st('dkey')}</span><input type="password" id="adK2" autocomplete="off" placeholder="${ph('dkey', '일반 인증키 붙여 넣기 (Encoding·Decoding 아무거나)')}"></label>
         <label><span>Mapillary 토큰 <i>거리 사진 · 선택</i> ${st('mly')}</span><input type="password" id="adK3" autocomplete="off" placeholder="${ph('mly', 'MLY|로 시작')}"></label>
         <label><span>카카오 JavaScript 키 <i>로드뷰 · 선택</i> ${st('kko')}</span><input type="password" id="adK4" autocomplete="off" placeholder="${ph('kko', '카카오디벨로퍼스 앱의 JavaScript 키')}"></label></div>
@@ -195,7 +197,8 @@ function wireAdmin() { document.onclick = (e) => document.querySelectorAll('.mor
   const te = $('adTeamName'); if (te) te.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('adTeamSave').click(); } if (e.key === 'Escape') $('adTeamCancel').click(); };
   const cl = (x) => x.trim().replace(/^["']|["']$/g, '');
   on('adKSave', () => act('저장하는 중', async () => { const cur = kcur || {}; let dk = cl(val('adK2')); if (/%[0-9A-Fa-f]{2}/.test(dk)) { try { dk = decodeURIComponent(dk); } catch (e) {} }
-    const k = { key: cl(val('adK1')) || cur.key || '', domain: siteDomain(), dkey: dk || cur.dkey || '', mly: cl(val('adK3')) || cur.mly || '', kko: cl(val('adK4')) || cur.kko || '' }; if (!cl(val('adK1')) && !dk && !cl(val('adK3')) && !cl(val('adK4'))) throw new Error('넣거나 바꿀 키를 하나 이상 적어 주세요.');
+    const kd = val('adKdom') || cur.kdom || 'seeunnning.github.io/agent-map', kdCh = kd !== (cur.kdom || 'seeunnning.github.io/agent-map');
+    const k = { key: cl(val('adK1')) || cur.key || '', domain: siteDomain(), kdom: kd, keyAis: cl(val('adK5')) || cur.keyAis || '', dkey: dk || cur.dkey || '', mly: cl(val('adK3')) || cur.mly || '', kko: cl(val('adK4')) || cur.kko || '' }; if (!cl(val('adK1')) && !cl(val('adK5')) && !kdCh && !dk && !cl(val('adK3')) && !cl(val('adK4'))) throw new Error('넣거나 바꿀 키를 하나 이상 적어 주세요.');
     await F.fs.setDoc(F.fs.doc(F.db, 'team', 'keys'), Object.assign(await seal(k), { updated: Date.now(), by: myId() })); okNote = '인증키를 저장했어요. 구성원은 다음에 접속할 때부터 적용돼요.'; }));
   on('adKDel', () => arm($('adKDel'), '정말 모두 지우기', () => act('지우는 중', async () => { await F.fs.deleteDoc(F.fs.doc(F.db, 'team', 'keys')); okNote = '인증키를 모두 지웠어요.'; })));
   on('adCancel', () => { pend = null; render(true); });
