@@ -14,7 +14,7 @@ function parseConfig(txt) { txt = (txt || '').trim(); if (!txt) return null;
   const o = {}; ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId'].forEach((k) => { const m = new RegExp(k + '["\']?\\s*:\\s*["\']([^"\']+)["\']').exec(txt); if (m) o[k] = m[1]; });
   return o.apiKey && o.projectId && o.authDomain ? o : null; }
 // 팀 연결 정보: 이 브라우저에 저장된 것이 먼저, 없으면 team.js 에 넣어 둔 기본값(AM1.… 코드나 가입 안내 주소) — 처음 쓰는 PC에서도 바로 로그인 화면이 뜸
-const teamDefault = () => { try { let t = String(window.__AM_TEAM || '').trim(); const m = /[#&]join=([^&\s]+)/.exec(t); if (m) t = decodeURIComponent(m[1]); return t ? parseConfig(t) : null; } catch (e) { return null; } };
+const teamDefault = () => { try { let t = String(window.__AM_TEAM || '').trim(); const m = /[#&]join=([^&\s]+)/.exec(t); if (m) t = decodeURIComponent(m[1]); const k = /^AM1\.[A-Za-z0-9+\/=]+/.exec(t); if (k) t = k[0]; return t ? parseConfig(t) : null; } catch (e) { return null; } };
 const cfg = () => { try { return JSON.parse(ls.get('am.fb') || 'null') || teamDefault(); } catch (e) { return teamDefault(); } };
 const HASH0 = location.hash;   // 아래에서 주소의 꼬리표(#…)를 지우므로, 개인 링크 코드를 읽을 수 있게 먼저 보관
 // 초대 링크(…/t/#join=AM1.…)로 들어오면 팀 연결 코드를 붙여 넣는 단계를 건너뜀
