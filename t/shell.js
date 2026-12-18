@@ -13,7 +13,9 @@ function parseConfig(txt) { txt = (txt || '').trim(); if (!txt) return null;
   if (/^AM1\./.test(txt)) { try { return JSON.parse(b64.dec(txt.slice(4))); } catch (e) { return null; } }
   const o = {}; ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId'].forEach((k) => { const m = new RegExp(k + '["\']?\\s*:\\s*["\']([^"\']+)["\']').exec(txt); if (m) o[k] = m[1]; });
   return o.apiKey && o.projectId && o.authDomain ? o : null; }
-const cfg = () => { try { return JSON.parse(ls.get('am.fb') || 'null'); } catch (e) { return null; } };
+// 팀 연결 정보: 이 브라우저에 저장된 것이 먼저, 없으면 team.js 에 넣어 둔 기본값(AM1.… 코드나 가입 안내 주소) — 처음 쓰는 PC에서도 바로 로그인 화면이 뜸
+const teamDefault = () => { try { let t = String(window.__AM_TEAM || '').trim(); const m = /[#&]join=([^&\s]+)/.exec(t); if (m) t = decodeURIComponent(m[1]); return t ? parseConfig(t) : null; } catch (e) { return null; } };
+const cfg = () => { try { return JSON.parse(ls.get('am.fb') || 'null') || teamDefault(); } catch (e) { return teamDefault(); } };
 const HASH0 = location.hash;   // 아래에서 주소의 꼬리표(#…)를 지우므로, 개인 링크 코드를 읽을 수 있게 먼저 보관
 // 초대 링크(…/t/#join=AM1.…)로 들어오면 팀 연결 코드를 붙여 넣는 단계를 건너뜀
 (() => { const m = /[#&]join=([^&]+)/.exec(location.hash); if (!m) return; let c = null; try { c = parseConfig(decodeURIComponent(m[1])); } catch (e) {} if (c && !ls.get('am.fb')) ls.set('am.fb', JSON.stringify(c)); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} })();
@@ -25,7 +27,10 @@ const rnd = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => 
 const whoAmI = () => (me && me.name) || myId();
 // 개인 링크(…#i=사번.일회용코드)로 들어온 경우: 새로 고쳐도 남도록 이 탭에만 적어 둠
 let inv = (() => { const m = /[#&]i=([A-Za-z0-9_-]+)\.([a-f0-9]{16,})/.exec(HASH0); let v = null; try { if (m) { v = { id: m[1].toLowerCase(), t: m[2] }; sessionStorage.setItem('am.inv', JSON.stringify(v)); } else v = JSON.parse(sessionStorage.getItem('am.inv') || 'null'); } catch (e) {} return v; })();
+let preNo = '';   // 이미 쓴 개인 링크로 들어온 사람의 사번(로그인 칸에 미리 적어 줌)
 const dropInv = () => { inv = null; try { sessionStorage.removeItem('am.inv'); } catch (e) {} };
+// 이미 가입에 쓴 개인 링크인지: 그 사번의 로그인 계정이 이미 있으면(ids/사번) 가입 화면 대신 로그인 화면으로
+const usedInv = async () => { if (!inv || !F) return false; let ex = false; try { ex = (await F.fs.getDoc(F.fs.doc(F.db, 'ids', inv.id))).exists(); } catch (e) {} if (!ex) return false; preNo = inv.id; dropInv(); mode = 'in'; note = '이 링크는 이미 가입에 쓰였어요. 사번과 비밀번호로 로그인해 주세요.'; return true; };
 const active = () => !!(user && me && me.status === 'active'), admin = () => active() && me.role === 'admin';
 const KO = { 'auth/invalid-credential': '사번이나 비밀번호가 맞지 않아요.', 'auth/wrong-password': '사번이나 비밀번호가 맞지 않아요.', 'auth/user-not-found': '사번이나 비밀번호가 맞지 않아요.', 'auth/email-already-in-use': '이미 가입된 사번이에요. 로그인해 주세요.', 'auth/weak-password': '비밀번호는 6자 이상으로 해 주세요.', 'auth/invalid-email': '이메일 형식이 맞지 않아요.', 'auth/missing-password': '비밀번호를 적어 주세요.', 'auth/too-many-requests': '시도가 너무 많았어요. 잠시 뒤에 다시 해 주세요.', 'auth/user-disabled': '사용이 중지된 계정이에요. 관리자에게 문의해 주세요.', 'auth/network-request-failed': '인터넷 연결을 확인해 주세요.', 'permission-denied': '권한이 없어요. 아직 승인되지 않았거나 차단된 계정이에요.' };
 const msg = (e) => KO[e && e.code] || (e && e.message) || String(e);
@@ -220,7 +225,7 @@ function render(stay) { if (launched) return; const box = $('shBox'); if (!box) 
   else if (!F) h = note ? `<div class="card sh-card">${hd('CONNECT', '연결하지 못했어요')}${tail}</div>` : `<div class="sh-ld"><div class="sh-ld-card" role="status" aria-live="polite"><b class="sh-ld-tt" style="margin-top:0">연결하는 중</b><div class="sh-ld-bar run"><i></i></div><div class="sh-ld-t"><span>잠시만 기다려 주세요</span><span class="sh-pill"><i class="sh-dot"></i>연결</span></div></div></div>`;   // 연결하는 중: 앱을 받는 중 화면과 같은 카드(진행률을 알 수 없어 막대가 오가는 모양)
   else if (!user && inv) h = `<div class="card sh-card">${hd('WELCOME', '초대받은 가입')}<p>사번 <b>${esc(inv.id)}</b> 전용 링크로 들어왔어요. 비밀번호만 정하면 바로 쓸 수 있어요.</p><label>비밀번호<input type="password" id="shPw" autocomplete="new-password" placeholder="6자 이상"></label><button class="pri wide" id="shJoin">가입하고 시작</button>${tail}<p class="links"><button class="lnk" id="shNoInv">이미 가입했어요 (로그인)</button></p></div>`;
   else if (!user) h = `<div class="card sh-card">${hd(mode === 'up' ? 'SIGN UP' : 'LOGIN', mode === 'up' ? '가입 신청' : '로그인')}<div class="seg two"><button data-mode="in"${mode === 'in' ? ' class="on"' : ''}>로그인</button><button data-mode="up"${mode === 'up' ? ' class="on"' : ''}>처음이에요</button></div>
-      <label>사번<input type="text" id="shNo" autocomplete="username" maxlength="60" placeholder="사번" value="${mode === 'in' ? esc(ls.get('am.no')) : ''}"></label>${mode === 'up' ? person : ''}<label>비밀번호<input type="password" id="shPw" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" placeholder="${mode === 'up' ? '6자 이상' : ''}"></label>
+      <label>사번<input type="text" id="shNo" autocomplete="username" maxlength="60" placeholder="사번" value="${mode === 'in' ? esc(preNo || ls.get('am.no')) : ''}"></label>${mode === 'up' ? person : ''}<label>비밀번호<input type="password" id="shPw" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" placeholder="${mode === 'up' ? '6자 이상' : ''}"></label>
       ${mode === 'up' ? `<button class="pri wide" id="shUp">가입 신청</button><p class="hint" style="margin-top:10px">관리자가 확인하고 승인하면 사번과 비밀번호로 로그인해서 바로 쓸 수 있어요. 관리자에게 개인 링크를 받았다면 그 링크로 들어오세요.</p>` : '<button class="pri wide" id="shIn">로그인</button>'}${tail}
       ${mode === 'in' ? `<div class="opts"><label class="chk"><input type="checkbox" id="shKeep"${(keepWish === null ? !!ls.get('am.no') : keepWish) ? ' checked' : ''}>사번 저장</label><button class="lnk" id="shRs">비밀번호를 잊었어요</button></div>` : ''}</div>`;
   else if (inv && myId() !== inv.id) h = `<div class="card sh-card">${hd('WELCOME', '초대받은 가입')}<p>사번 <b>${esc(inv.id)}</b> 전용 링크로 들어왔는데, 이 브라우저는 지금 <b>${esc(whoAmI())}</b>(으)로 로그인돼 있어요.</p><button class="pri wide" id="shOutInv">로그아웃하고 ${esc(inv.id)}(으)로 가입하기</button>${tail}<p class="links"><button class="lnk" id="shNoInv">지금 계정으로 계속 쓰기</button></p></div>`;
@@ -246,8 +251,8 @@ function wire() { const on = (id, fn) => { const n = $(id); if (n) n.onclick = f
   on('shUp', () => run('가입 신청을 보내는 중', async () => { const no = normNo(v('shNo')); if (!no) throw new Error('사번을 적어 주세요.'); if (!okNo(no)) throw new Error('사번은 영문·숫자로 적어 주세요. (띄어쓰기 없이)'); const d = who(), pw = newPw();
     if ((await F.fs.getDoc(idDoc(no))).exists()) throw new Error('이미 가입했거나 신청한 사번이에요. 로그인해 보세요. 비밀번호를 잊었다면 관리자에게 초기화를 요청해 주세요.');
     await signUp(no, pw, (u) => F.fs.setDoc(mDoc(no), { status: 'pending', role: 'member', team: '', uid: u.uid, name: d.name, dept: d.dept, requested: Date.now() }), '이 사번은 관리자가 이미 등록해 두었어요. 관리자에게 받은 개인 링크로 가입해 주세요.'); }));
-  on('shJoin', () => run('가입하는 중', async () => { const pw = newPw(), I = inv; await signUp(I.id, pw, (u) => F.fs.updateDoc(mDoc(I.id), { uid: u.uid, claim: I.t, invite: '', status: 'active', joined: Date.now() }), '이 링크는 이미 사용됐거나 더 이상 쓸 수 없어요. 관리자에게 새 링크를 요청해 주세요.'); dropInv(); }));
-  on('shNoInv', () => { dropInv(); note = ''; render(); });
+  on('shJoin', () => run('가입하는 중', async () => { const pw = newPw(), I = inv; if (await usedInv()) return; await signUp(I.id, pw, (u) => F.fs.updateDoc(mDoc(I.id), { uid: u.uid, claim: I.t, invite: '', status: 'active', joined: Date.now() }), '이 링크는 이미 사용됐거나 더 이상 쓸 수 없어요. 관리자에게 새 링크를 요청해 주세요.'); dropInv(); }));
+  on('shNoInv', () => { if (inv) preNo = inv.id; dropInv(); note = ''; render(); });
   on('shOutInv', () => run('로그아웃하는 중', () => F.auth.signOut(F.au)));
   on('shRs', () => run('확인하는 중', async () => { const raw = v('shNo'); if (raw.includes('@')) { await F.auth.sendPasswordResetEmail(F.au, raw); note = '가입된 이메일이라면 비밀번호 재설정 메일이 갔어요.'; } else note = '관리자에게 비밀번호 초기화를 요청해 주세요. 관리자가 새 개인 링크를 보내 주면, 그 링크에서 새 비밀번호를 정할 수 있어요.'; }));
   on('shChk', () => run('확인하는 중', async () => { await loadMe(); if (me && me.status === 'pending') note = '아직 승인 전이에요. 관리자에게 확인해 주세요.'; }));
@@ -260,5 +265,5 @@ function wire() { const on = (id, fn) => { const n = $(id); if (n) n.onclick = f
 
 window.__shell = { launch, render, loadAdmin, inviteText, get A() { return A; }, stamp, markOf, parseConfig, chunks, pack, unpack, upload, distribute, fetchBundle, trace, set user(v) { user = v; }, set me(v) { me = v; }, set F(v) { F = v; }, get state() { return { cfg: !!cfg(), user: user && user.email, verified: !!(user && user.emailVerified), active: active(), admin: admin(), launched }; } };
 if (window.__shellDev) return;
-render(); if (cfg()) fb().then(() => render()).catch((e) => { note = '연결하지 못했어요: ' + msg(e); render(); });
+render(); if (cfg()) fb().then(async () => { if (inv && !user) await usedInv(); render(); }).catch((e) => { note = '연결하지 못했어요: ' + msg(e); render(); });
 })();
