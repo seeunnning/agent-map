@@ -251,7 +251,9 @@ function wire() { const on = (id, fn) => { const n = $(id); if (n) n.onclick = f
   on('shUp', () => run('가입 신청을 보내는 중', async () => { const no = normNo(v('shNo')); if (!no) throw new Error('사번을 적어 주세요.'); if (!okNo(no)) throw new Error('사번은 영문·숫자로 적어 주세요. (띄어쓰기 없이)'); const d = who(), pw = newPw();
     if ((await F.fs.getDoc(idDoc(no))).exists()) throw new Error('이미 가입했거나 신청한 사번이에요. 로그인해 보세요. 비밀번호를 잊었다면 관리자에게 초기화를 요청해 주세요.');
     await signUp(no, pw, (u) => F.fs.setDoc(mDoc(no), { status: 'pending', role: 'member', team: '', uid: u.uid, name: d.name, dept: d.dept, requested: Date.now() }), '이 사번은 관리자가 이미 등록해 두었어요. 관리자에게 받은 개인 링크로 가입해 주세요.'); }));
-  on('shJoin', () => run('가입하는 중', async () => { const pw = newPw(), I = inv; if (await usedInv()) return; await signUp(I.id, pw, (u) => F.fs.updateDoc(mDoc(I.id), { uid: u.uid, claim: I.t, invite: '', status: 'active', joined: Date.now() }), '이 링크는 이미 사용됐거나 더 이상 쓸 수 없어요. 관리자에게 새 링크를 요청해 주세요.'); dropInv(); }));
+  on('shJoin', () => run('가입하는 중', async () => { const pw = newPw(), I = inv; if (await usedInv()) return; await signUp(I.id, pw, (u) => { const d = { uid: u.uid, claim: I.t, invite: '', status: 'active', joined: Date.now() };
+      // 관리자가 넣어 둔 문서에 소속(dept) 칸이 없으면 보안 규칙이 거부하므로, 거부되면 빈 소속을 함께 적어 한 번 더 시도 (이미 적힌 소속은 첫 시도에서 그대로 유지됨)
+      return F.fs.updateDoc(mDoc(I.id), d).catch((e) => (e && e.code === 'permission-denied') ? F.fs.updateDoc(mDoc(I.id), Object.assign({ dept: '' }, d)) : Promise.reject(e)); }, '이 링크는 이미 사용됐거나 더 이상 쓸 수 없어요. 관리자에게 새 링크를 요청해 주세요.'); dropInv(); }));
   on('shNoInv', () => { if (inv) preNo = inv.id; dropInv(); note = ''; render(); });
   on('shOutInv', () => run('로그아웃하는 중', () => F.auth.signOut(F.au)));
   on('shRs', () => run('확인하는 중', async () => { const raw = v('shNo'); if (raw.includes('@')) { await F.auth.sendPasswordResetEmail(F.au, raw); note = '가입된 이메일이라면 비밀번호 재설정 메일이 갔어요.'; } else note = '관리자에게 비밀번호 초기화를 요청해 주세요. 관리자가 새 개인 링크를 보내 주면, 그 링크에서 새 비밀번호를 정할 수 있어요.'; }));
